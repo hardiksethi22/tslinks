@@ -1,13 +1,26 @@
 # tslinks
 
 [![CI](https://github.com/hardiksethi22/tslinks/actions/workflows/ci.yml/badge.svg)](https://github.com/hardiksethi22/tslinks/actions/workflows/ci.yml)
+[![Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9)](https://hardiksethi22.github.io/tslinks/)
 [![Release](https://img.shields.io/github/v/release/hardiksethi22/tslinks)](https://github.com/hardiksethi22/tslinks/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8.svg?logo=go&logoColor=white)](go.mod)
 
 Single-binary, multi-namespace `golink` server built on `tailscale.com/tsnet` and pure-Go SQLite (`modernc.org/sqlite`) for clean single-label MagicDNS shortlinks across your homelab and family.
 
+> **Try it now:** [Interactive Demo (GitHub Pages)](https://hardiksethi22.github.io/tslinks/) — explore `homelab` / `personal` namespaces, `/` instant search, health dots, link CRUD, `golink` import/export, and the Admin view in your browser (`localStorage`).
+>
 > **Independent open-source project, not affiliated with or endorsed by Tailscale Inc.**
+
+## Screenshots
+
+| Namespace Dashboard (`http://homelab/`) | Admin & Namespaces (`/.admin`) |
+| --- | --- |
+| ![tslinks dashboard](docs/screenshots/dashboard-desktop.png) | ![tslinks admin](docs/screenshots/admin-desktop.png) |
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-mobile.png" alt="tslinks mobile dashboard" width="280" />
+</p>
 
 ## Install & Quickstart
 
@@ -94,6 +107,7 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and the full trust 
 
 - [Architecture](docs/architecture.md)
 - [Configuration](docs/configuration.md)
+- [Deploy on Oracle Cloud (OCI ARM)](docs/deploy-oci.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
