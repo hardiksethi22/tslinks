@@ -7,12 +7,15 @@ import (
 	"html/template"
 	"io/fs"
 	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hardiksethi22/tslinks/internal/auth"
 	"github.com/hardiksethi22/tslinks/internal/health"
+	"github.com/hardiksethi22/tslinks/internal/obs"
 	"github.com/hardiksethi22/tslinks/internal/store"
 	"github.com/hardiksethi22/tslinks/internal/tsnetmgr"
 )
@@ -30,11 +33,14 @@ type Deps struct {
 	Manager          tsnetmgr.NamespaceManager
 	Resolver         auth.Resolver
 	Health           *health.Checker
+	Metrics          *obs.Metrics
+	QueueStats       func() obs.QueueStats
 	DataDir          string
 	ExtraHosts       []string
 	CanCreateDynamic bool
 	DevMode          bool
 	Logger           *log.Logger
+	Slog             *slog.Logger
 }
 
 // Handler serves all routes for a single namespace.
@@ -48,6 +54,9 @@ type Handler struct {
 
 // NewHandler builds an HTTP handler parameterized by namespaceSlug.
 func NewHandler(namespaceSlug string, deps Deps) *Handler {
+	if deps.Metrics == nil {
+		deps.Metrics = obs.NewMetrics()
+	}
 	return &Handler{
 		nsSlug:    namespaceSlug,
 		deps:      deps,
@@ -61,31 +70,97 @@ func (h *Handler) Wait() {
 	h.clickWG.Wait()
 }
 
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (sr *statusRecorder) WriteHeader(code int) {
+	sr.status = code
+	sr.ResponseWriter.WriteHeader(code)
+}
+
+func (sr *statusRecorder) Flush() {
+	if f, ok := sr.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func classifyRoute(path string) string {
+	switch {
+	case path == "/.healthz":
+		return "healthz"
+	case strings.HasPrefix(path, "/.static/"):
+		return "static"
+	case path == "/.api/metrics":
+		return "api_metrics"
+	case path == "/.api/health":
+		return "api_health"
+	case path == "/.api/import":
+		return "api_import"
+	case path == "/.api/export":
+		return "api_export"
+	case path == "/.api/links" || strings.HasPrefix(path, "/.api/links/"):
+		return "api_links"
+	case path == "/.api/namespaces" || strings.HasPrefix(path, "/.api/namespaces/"):
+		return "api_namespaces"
+	case strings.HasPrefix(path, "/.api/"):
+		return "api_other"
+	case path == "/.admin":
+		return "admin"
+	case path == "/":
+		return "dashboard"
+	default:
+		return "redirect"
+	}
+}
+
 // ServeHTTP dispatches health, static assets, API routes, dashboard, admin, and short links.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Security-Policy", cspHeader)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	start := time.Now()
+	reqID := obs.ResolveRequestID(r.Header.Get("X-Request-Id"))
+	r = r.WithContext(obs.WithRequestID(r.Context(), reqID))
+	sr := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	sr.Header().Set("X-Request-Id", reqID)
+	sr.Header().Set("Content-Security-Policy", cspHeader)
+	sr.Header().Set("X-Content-Type-Options", "nosniff")
+	sr.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+
+	route := classifyRoute(r.URL.Path)
+	defer func() {
+		dur := time.Since(start)
+		h.deps.Metrics.Observe(route, sr.status, dur)
+		if h.deps.Slog != nil {
+			h.deps.Slog.InfoContext(r.Context(), "http_request",
+				"request_id", reqID,
+				"namespace", h.nsSlug,
+				"method", r.Method,
+				"route", route,
+				"status", sr.status,
+				"duration_ms", float64(dur.Microseconds())/1000.0,
+			)
+		}
+	}()
 
 	if !h.isAllowedHost(r) {
-		writeJSONError(w, http.StatusMisdirectedRequest, "misdirected request")
+		writeJSONError(sr, http.StatusMisdirectedRequest, "misdirected request")
 		return
 	}
 
 	path := r.URL.Path
 	switch {
 	case path == "/.healthz":
-		h.handleHealthz(w, r)
+		h.handleHealthz(sr, r)
 	case strings.HasPrefix(path, "/.static/"):
-		h.handleStatic(w, r)
+		h.handleStatic(sr, r)
 	case strings.HasPrefix(path, "/.api/"):
-		h.handleAPI(w, r)
+		h.handleAPI(sr, r)
 	case path == "/.admin":
-		h.handleAdminPage(w, r)
+		h.handleAdminPage(sr, r)
 	case path == "/":
-		h.handleDashboard(w, r)
+		h.handleDashboard(sr, r)
 	default:
-		h.handleShortLink(w, r)
+		h.handleShortLink(sr, r)
 	}
 }
 
@@ -114,6 +189,8 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request) {
 		h.handleAPIImport(w, r, caller)
 	case rest == "health":
 		h.handleAPIHealth(w, r, caller)
+	case rest == "metrics":
+		h.handleAPIMetrics(w, r, caller)
 	case rest == "namespaces":
 		h.handleAPINamespaces(w, r, caller)
 	case strings.HasPrefix(rest, "namespaces/"):

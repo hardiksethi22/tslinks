@@ -5,7 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +18,7 @@ import (
 	"github.com/hardiksethi22/tslinks/internal/brand"
 	"github.com/hardiksethi22/tslinks/internal/config"
 	"github.com/hardiksethi22/tslinks/internal/health"
+	"github.com/hardiksethi22/tslinks/internal/obs"
 	"github.com/hardiksethi22/tslinks/internal/store"
 	"github.com/hardiksethi22/tslinks/internal/tsnetmgr"
 	"github.com/hardiksethi22/tslinks/internal/web"
@@ -39,7 +40,9 @@ func main() {
 		return
 	}
 
-	logger := log.New(os.Stdout, "", log.LstdFlags)
+	slogger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(slogger)
+	logger := slog.NewLogLogger(slogger.Handler(), slog.LevelInfo)
 	cfg, err := config.Load(configPath, listenDev)
 	if err != nil {
 		logger.Fatalf("config error: %v", err)
@@ -78,6 +81,7 @@ func main() {
 	}
 
 	checker := health.NewChecker(nil, cfg.HealthInterval, 3*time.Second)
+	metrics := obs.NewMetrics()
 
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -117,10 +121,13 @@ func main() {
 				},
 			},
 			Health:           checker,
+			Metrics:          metrics,
 			DataDir:          cfg.DataDir,
 			ExtraHosts:       cfg.ExtraHosts,
 			CanCreateDynamic: true,
 			DevMode:          true,
+			Logger:           logger,
+			Slog:             slogger,
 		})
 		trackHandler(h)
 
@@ -176,9 +183,12 @@ func main() {
 				Manager:          mgr,
 				Resolver:         resolver,
 				Health:           checker,
+				Metrics:          metrics,
 				DataDir:          cfg.DataDir,
 				ExtraHosts:       cfg.ExtraHosts,
 				CanCreateDynamic: cfg.SupportsDynamicNamespaces(),
+				Logger:           logger,
+				Slog:             slogger,
 			})
 			trackHandler(h)
 			return h
