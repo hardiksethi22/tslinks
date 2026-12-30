@@ -38,17 +38,17 @@ docker run --rm -d \
   -e TSLINKS_NAMESPACES=homelab,personal \
   -e TSLINKS_ADMIN_LOGIN=you@example.com \
   -v tslinks-data:/data \
-  ghcr.io/hardiksethi22/tslinks:0.2.0
+  ghcr.io/hardiksethi22/tslinks:0.3.0
 ```
 
 ### Go Install & Prebuilt Binaries
 
 ```bash
-go install github.com/hardiksethi22/tslinks/cmd/tslinks@v0.2.0
+go install github.com/hardiksethi22/tslinks/cmd/tslinks@v0.3.0
 TSLINKS_NAMESPACES=homelab,personal TSLINKS_ADMIN_LOGIN=you@example.com TSLINKS_DATA_DIR=./data tslinks
 ```
 
-Static `CGO_ENABLED=0` archives (`linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`) and `SHA256SUMS.txt` are published on [GitHub Releases](https://github.com/hardiksethi22/tslinks/releases/tag/v0.2.0).
+Static `CGO_ENABLED=0` archives (`linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`) and `SHA256SUMS.txt` are published on [GitHub Releases](https://github.com/hardiksethi22/tslinks/releases/tag/v0.3.0).
 
 ## Configuration Highlights
 

@@ -17,7 +17,7 @@ sudo chown 65532:65532 ~/tslinks-stack/data
 cat > ~/tslinks-stack/docker-compose.yml <<'EOF'
 services:
   tslinks:
-    image: ghcr.io/hardiksethi22/tslinks:0.2.0
+    image: ghcr.io/hardiksethi22/tslinks:0.3.0
     container_name: tslinks
     restart: unless-stopped
     read_only: true
@@ -61,7 +61,7 @@ docker exec tslinks /tslinks backup --db /data/tslinks.db --out /data/tslinks-ba
 
 # Restore offline (stop tslinks first; rejects corrupt backups before touching tslinks.db):
 docker compose -f ~/tslinks-stack/docker-compose.yml stop tslinks
-docker run --rm -v ~/tslinks-stack/data:/data ghcr.io/hardiksethi22/tslinks:0.2.0 \
+docker run --rm -v ~/tslinks-stack/data:/data ghcr.io/hardiksethi22/tslinks:0.3.0 \
   restore --from /data/tslinks-backup.db --db /data/tslinks.db
 docker compose -f ~/tslinks-stack/docker-compose.yml start tslinks
 

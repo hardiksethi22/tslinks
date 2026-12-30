@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- Transactional append-only `audit_log` table (`003_audit_log.sql` with `BEFORE UPDATE`/`DELETE` triggers and `namespace_slug` snapshots), atomic `*WithAudit` store mutations, scoped `GET /.api/audit`, Admin UI panel, and regenerated `demo/`.
+- Structured `log/slog` JSON request logging with sanitized `X-Request-Id`, low-cardinality `internal/obs` latency histograms, health-probe counters, and global-admin-only `GET /.api/metrics`.
+- `tslinks backup` (online WAL-safe `VACUUM INTO` + `integrity_check` + `fsync` + atomic rename) and `tslinks restore` (verifies before swapping and removes stale `-wal`/`-shm` sidecars).
+- Redirect path benchmarks (`internal/web/redirects_bench_test.go`) and `docs/benchmarks.md` documenting why link caching was deferred.
+- 4 Architecture Decision Records under `docs/adr/` and expanded unit tests in `internal/auth`, `internal/store`, and `PUT` health-cache pruning.
+
+### Fixed
+
+- Replaced per-redirect goroutines with a bounded `ClickWriter` (`cap 4096`, batched transactional flushes, dropped/error counters, logged errors, graceful shutdown drain), kept `synchronous(NORMAL)` in DSN, separated `renameWG`, and waited on `runHealthLoop` before closing SQLite.
+- Fixed typo in `docs/threat-model.md`.
+
+### Changed
+
+- Moved `JoinTargetURL` into `internal/slug/join.go` and removed the obsolete `internal/proxy` package.
+- Tightened `README.md` top screen (one screenshot, one command), moved test names out to `SECURITY.md`/`docs/threat-model.md`, and renamed the 4 `TestP0*` tests to describe behavior.
+
 ## [0.2.0] - 2026-12-30
 
 ### Security
