@@ -6,17 +6,9 @@
   const shortInput = document.getElementById("cm-short");
   const targetInput = document.getElementById("cm-target");
   const titleInput = document.getElementById("cm-title");
-  const modeInput = document.getElementById("cm-mode");
   const appendInput = document.getElementById("cm-append");
-  const warningEl = document.getElementById("cm-proxy-warning");
   const errorEl = document.getElementById("cm-error");
   const submitBtn = document.getElementById("cm-submit");
-
-  function syncWarning() {
-    if (warningEl) warningEl.hidden = modeInput.value !== "proxy";
-  }
-  modeInput.addEventListener("change", syncWarning);
-  syncWarning();
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -34,7 +26,6 @@
           short_path: shortInput.value.trim(),
           target_url: targetInput.value.trim(),
           title: titleInput.value.trim(),
-          mode: modeInput.value,
           allow_path_append: appendInput.checked,
         }),
       });

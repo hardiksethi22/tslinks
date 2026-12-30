@@ -513,20 +513,6 @@ textarea:focus-visible {
   text-underline-offset: 3px;
 }
 
-.badge-mode {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 1px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--warn-border);
-  background: var(--warn-tint);
-  color: var(--warn);
-  flex-shrink: 0;
-}
-
 .link-dest-col {
   min-width: 0;
   display: flex;

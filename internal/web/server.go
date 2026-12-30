@@ -502,7 +502,6 @@ func (h *Handler) handleAPILinks(w http.ResponseWriter, r *http.Request, caller 
 			Title:           req.Title,
 			Description:     req.Description,
 			Tags:            req.Tags,
-			Mode:            req.Mode,
 			AllowPathAppend: req.AllowPathAppend,
 			CreatedBy:       caller.Login,
 			UpdatedBy:       caller.Login,
@@ -548,7 +547,6 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			Title:           req.Title,
 			Description:     req.Description,
 			Tags:            req.Tags,
-			Mode:            req.Mode,
 			AllowPathAppend: req.AllowPathAppend,
 			UpdatedBy:       caller.Login,
 		})
@@ -967,16 +965,6 @@ func (h *Handler) dispatchLink(w http.ResponseWriter, r *http.Request, link stor
 
 	h.recordClickAsync(link.ID)
 
-	if link.Mode == store.ModeProxy {
-		handler, err := proxy.NewHandler(link.TargetURL, rest)
-		if err != nil {
-			h.renderError(w, http.StatusBadRequest, "Invalid proxy target", "This link's target URL is not allowed.")
-			return
-		}
-		handler.ServeHTTP(w, r)
-		return
-	}
-
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, finalURL.String(), http.StatusFound)
 }
@@ -1029,7 +1017,6 @@ type linkPayload struct {
 	Title           string   `json:"title"`
 	Description     string   `json:"description"`
 	Tags            []string `json:"tags"`
-	Mode            string   `json:"mode"`
 	AllowPathAppend bool     `json:"allow_path_append"`
 }
 

@@ -99,9 +99,8 @@
               short_path: "status",
               target_url: "http://100.64.0.50:3001",
               title: "Uptime Monitor",
-              description: "Simulated unreachable probe and proxy mode example",
+              description: "Simulated unreachable health probe example",
               tags: ["monitoring", "ops"],
-              mode: "proxy",
               allow_path_append: false,
               click_count: 11,
               owner: "alice@example.com",
@@ -298,9 +297,7 @@
   const linkTitleInput = document.getElementById("link-title");
   const linkTagsInput = document.getElementById("link-tags");
   const linkDescInput = document.getElementById("link-desc");
-  const linkModeInput = document.getElementById("link-mode");
   const linkAppendInput = document.getElementById("link-append");
-  const proxyWarningEl = document.getElementById("proxy-warning");
   const linkErrorEl = document.getElementById("link-error");
   const deleteLinkBtn = document.getElementById("btn-delete-link");
 
@@ -442,8 +439,7 @@
     link.click_count = (link.click_count || 0) + 1;
     saveState();
     renderLinks();
-    const modeNote = link.mode === "proxy" ? "proxy relay" : "302 redirect";
-    showToast(`Preview: http://${ns.slug}/${link.short_path} -> ${link.target_url} (${modeNote})`);
+    showToast(`Preview: http://${ns.slug}/${link.short_path} -> ${link.target_url} (302 redirect)`);
   }
 
   function renderNamespaceSwitcher() {
@@ -561,14 +557,6 @@
         previewLink(link);
       });
       slugCol.appendChild(a);
-
-      if (link.mode === "proxy") {
-        const badge = document.createElement("span");
-        badge.className = "badge-mode";
-        badge.textContent = "proxy";
-        badge.title = "Reverse-proxied through tslinks";
-        slugCol.appendChild(badge);
-      }
 
       const destCol = document.createElement("div");
       destCol.className = "link-dest-col";
@@ -798,10 +786,6 @@
     renderFooterKeys();
   }
 
-  function updateProxyWarning() {
-    proxyWarningEl.hidden = linkModeInput.value !== "proxy";
-  }
-
   function openLinkDialog(link) {
     const ns = currentNamespace();
     linkPrefixEl.textContent = ns.slug + "/";
@@ -814,7 +798,6 @@
       linkTitleInput.value = link.title || "";
       linkTagsInput.value = (link.tags || []).join(", ");
       linkDescInput.value = link.description || "";
-      linkModeInput.value = link.mode || "redirect";
       linkAppendInput.checked = Boolean(link.allow_path_append);
       deleteLinkBtn.hidden = false;
     } else {
@@ -825,11 +808,9 @@
       linkTitleInput.value = "";
       linkTagsInput.value = activeTag || "";
       linkDescInput.value = "";
-      linkModeInput.value = "redirect";
       linkAppendInput.checked = false;
       deleteLinkBtn.hidden = true;
     }
-    updateProxyWarning();
     linkDialog.showModal();
     if (link) {
       linkTargetInput.focus();
@@ -897,7 +878,6 @@
           title: l.title || "",
           description: l.description || "",
           tags: Array.isArray(l.tags) ? l.tags : [],
-          mode: l.mode || "redirect",
           allow_path_append: Boolean(l.allow_path_append),
           click_count: l.click_count || 0,
         })),
@@ -1087,8 +1067,6 @@
     });
   });
 
-  linkModeInput.addEventListener("change", updateProxyWarning);
-
   linkForm.addEventListener("submit", (e) => {
     e.preventDefault();
     showFormError(linkErrorEl, "");
@@ -1119,7 +1097,6 @@
       .split(",")
       .map((t) => t.trim().toLowerCase())
       .filter(Boolean);
-    const mode = linkModeInput.value === "proxy" ? "proxy" : "redirect";
 
     if (editingId) {
       const existing = ns.links.find((l) => l.id === editingId);
@@ -1132,7 +1109,6 @@
       existing.title = linkTitleInput.value.trim();
       existing.description = linkDescInput.value.trim();
       existing.tags = tags;
-      existing.mode = mode;
       existing.allow_path_append = linkAppendInput.checked;
       showToast(`Updated ${shortRes.value}`);
     } else {
@@ -1143,7 +1119,6 @@
         title: linkTitleInput.value.trim(),
         description: linkDescInput.value.trim(),
         tags,
-        mode,
         allow_path_append: linkAppendInput.checked,
         click_count: 0,
         owner: ns.owner_login || "alice@example.com",
@@ -1212,14 +1187,12 @@
       const tags = Array.isArray(rec.tags)
         ? rec.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
         : [];
-      const mode = rec.mode === "proxy" ? "proxy" : "redirect";
       const existing = ns.links.find((l) => l.short_path === shortRes.value);
       if (existing) {
         existing.target_url = urlRes.url;
         if (typeof rec.title === "string") existing.title = rec.title.trim();
         if (typeof rec.description === "string") existing.description = rec.description.trim();
         if (tags.length > 0) existing.tags = tags;
-        existing.mode = mode;
         if (typeof rec.allow_path_append === "boolean") {
           existing.allow_path_append = rec.allow_path_append;
         }
@@ -1232,7 +1205,6 @@
           title: typeof rec.title === "string" ? rec.title.trim() : "",
           description: typeof rec.description === "string" ? rec.description.trim() : "",
           tags,
-          mode,
           allow_path_append: Boolean(rec.allow_path_append),
           click_count: 0,
           owner: typeof rec.Owner === "string" && rec.Owner.trim() ? rec.Owner.trim() : "alice@example.com",

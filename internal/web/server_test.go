@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -197,14 +196,7 @@ func TestPermissionsAndCSRFEnforcement(t *testing.T) {
 	}
 }
 
-func TestPathAppendUnknownSlugAndProxyMode(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Keep-Alive", "timeout=5")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, "proxied:"+r.URL.Path)
-	}))
-	defer upstream.Close()
-
+func TestPathAppendAndUnknownSlug(t *testing.T) {
 	editor := auth.Identity{Login: "alice@example.com", DisplayName: "Alice", IsAdmin: true}
 	h, st, _ := setupTestServer(t, store.ReadPolicyTailnet, store.EditPolicyOwnerOnly, editor)
 	ns, _ := st.GetNamespaceBySlug(context.Background(), "homelab")
@@ -229,16 +221,6 @@ func TestPathAppendUnknownSlugAndProxyMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create exact: %v", err)
 	}
-	_, err = st.CreateLink(context.Background(), store.Link{
-		NamespaceID:     ns.ID,
-		ShortPath:       "app",
-		TargetURL:       upstream.URL,
-		Mode:            store.ModeProxy,
-		AllowPathAppend: true,
-	})
-	if err != nil {
-		t.Fatalf("create app: %v", err)
-	}
 
 	// allow_path_append = true preserves case & query string.
 	rr := httptest.NewRecorder()
@@ -252,19 +234,6 @@ func TestPathAppendUnknownSlugAndProxyMode(t *testing.T) {
 	h.ServeHTTP(rr2, httptest.NewRequest(http.MethodGet, "/exact/extra", nil))
 	if rr2.Code != http.StatusNotFound {
 		t.Fatalf("non-append subpath = %d, want 404", rr2.Code)
-	}
-
-	// Proxy mode forwards and strips hop-by-hop headers.
-	reqProxy := httptest.NewRequest(http.MethodGet, "/app/health", nil)
-	reqProxy.Header.Set("Connection", "X-Custom-Hop")
-	reqProxy.Header.Set("X-Custom-Hop", "drop")
-	rrProxy := httptest.NewRecorder()
-	h.ServeHTTP(rrProxy, reqProxy)
-	if rrProxy.Code != http.StatusOK || !strings.Contains(rrProxy.Body.String(), "proxied:/health") {
-		t.Fatalf("proxy = (%d, %q)", rrProxy.Code, rrProxy.Body.String())
-	}
-	if rrProxy.Header().Get("Keep-Alive") != "" {
-		t.Fatalf("Keep-Alive leaked from proxy response")
 	}
 
 	// Wait for async click counters before checking.

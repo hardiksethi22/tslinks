@@ -14,7 +14,6 @@ import (
 
 const (
 	ModeRedirect = "redirect"
-	ModeProxy    = "proxy"
 )
 
 // Link represents a short link belonging to a namespace.
@@ -26,7 +25,7 @@ type Link struct {
 	Title           string     `json:"title"`
 	Description     string     `json:"description"`
 	Tags            []string   `json:"tags"`
-	Mode            string     `json:"mode"`
+	Mode            string     `json:"-"`
 	AllowPathAppend bool       `json:"allow_path_append"`
 	ClickCount      int64      `json:"click_count"`
 	LastClickedAt   *time.Time `json:"last_clicked_at,omitempty"`
@@ -38,7 +37,7 @@ type Link struct {
 
 // ValidateLinkMode reports whether m is a supported link handling mode.
 func ValidateLinkMode(m string) bool {
-	return m == ModeRedirect || m == ModeProxy
+	return m == ModeRedirect
 }
 
 func normalizeLinkFields(in *Link) error {

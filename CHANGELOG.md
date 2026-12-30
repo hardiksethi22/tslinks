@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- **Security:** Removed reverse-proxy mode (`mode: proxy`) because proxied content was served on the same origin as `/.api/*` and targets were not blocked against loopback or link-local addresses. Removed the HTTP reverse proxy from `internal/proxy` (retaining `JoinTargetURL`), removed the `mode` option from the links API, UI, import/export, and demo, and added SQLite migration `002_remove_proxy_mode.sql` to convert existing `proxy` links to `redirect` and enforce `CHECK (mode = 'redirect')`.
+
 ## [0.1.3] - 2026-12-30
 
 ### Fixed

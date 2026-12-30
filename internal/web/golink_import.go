@@ -26,7 +26,6 @@ type GolinkRecord struct {
 	Title           string   `json:"title,omitempty"`
 	Description     string   `json:"description,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
-	Mode            string   `json:"mode,omitempty"`
 	AllowPathAppend bool     `json:"allow_path_append,omitempty"`
 }
 
@@ -131,20 +130,6 @@ func ImportGolinks(ctx context.Context, s *store.Store, namespaceID int64, actor
 			})
 			continue
 		}
-		mode := strings.ToLower(strings.TrimSpace(rec.Mode))
-		if mode == "" {
-			mode = store.ModeRedirect
-		}
-		if !store.ValidateLinkMode(mode) {
-			res.Skipped++
-			res.Errors = append(res.Errors, ImportError{
-				Index:  idx,
-				Short:  short,
-				Reason: fmt.Sprintf("invalid mode %q", rec.Mode),
-			})
-			continue
-		}
-
 		owner := strings.ToLower(strings.TrimSpace(rec.Owner))
 		if owner == "" {
 			owner = strings.ToLower(strings.TrimSpace(actorLogin))
@@ -159,7 +144,7 @@ func ImportGolinks(ctx context.Context, s *store.Store, namespaceID int64, actor
 			Title:           rec.Title,
 			Description:     rec.Description,
 			Tags:            rec.Tags,
-			Mode:            mode,
+			Mode:            store.ModeRedirect,
 			AllowPathAppend: rec.AllowPathAppend,
 			CreatedBy:       owner,
 			UpdatedBy:       strings.ToLower(strings.TrimSpace(actorLogin)),
@@ -204,7 +189,6 @@ func ExportGolinks(links []store.Link) []GolinkRecord {
 			Title:           l.Title,
 			Description:     l.Description,
 			Tags:            l.Tags,
-			Mode:            l.Mode,
 			AllowPathAppend: l.AllowPathAppend,
 		})
 	}

@@ -123,30 +123,10 @@
           <input id="link-desc" name="description" type="text" placeholder="Metrics and homelab alerts">
         </div>
 
-        <div class="field-row">
-          <div class="field">
-            <label for="link-mode">Mode</label>
-            <select id="link-mode" name="mode">
-              <option value="redirect">Redirect (302 — recommended)</option>
-              <option value="proxy">Reverse proxy (opt-in)</option>
-            </select>
-          </div>
-          <label class="checkbox-field" for="link-append">
-            <input id="link-append" type="checkbox">
-            <span>Allow path append <span class="opt">(/slug/rest)</span></span>
-          </label>
-        </div>
-
-        <div id="proxy-warning" class="notice notice-warning" hidden>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-            <path d="M12 9v4M12 17h.01"/>
-          </svg>
-          <div>
-            <strong>Proxy mode relays traffic through tslinks.</strong>
-            Use redirect unless you explicitly need URL masking; proxying shares the namespace origin across targets and strips hop-by-hop headers.
-          </div>
-        </div>
+        <label class="checkbox-field" for="link-append">
+          <input id="link-append" type="checkbox">
+          <span>Allow path append <span class="opt">(/slug/rest)</span></span>
+        </label>
 
         <div id="link-error" class="notice notice-error" hidden></div>
       </div>

@@ -25,9 +25,7 @@
   const linkTitleInput = document.getElementById("link-title");
   const linkTagsInput = document.getElementById("link-tags");
   const linkDescInput = document.getElementById("link-desc");
-  const linkModeInput = document.getElementById("link-mode");
   const linkAppendInput = document.getElementById("link-append");
-  const proxyWarningEl = document.getElementById("proxy-warning");
   const linkErrorEl = document.getElementById("link-error");
   const deleteLinkBtn = document.getElementById("btn-delete-link");
 
@@ -179,14 +177,6 @@
       a.title = `${state.base_url}/${link.short_path}`;
       slugCol.appendChild(a);
 
-      if (link.mode === "proxy") {
-        const badge = document.createElement("span");
-        badge.className = "badge-mode";
-        badge.textContent = "proxy";
-        badge.title = "Reverse-proxied through tslinks";
-        slugCol.appendChild(badge);
-      }
-
       // Destination column
       const destCol = document.createElement("div");
       destCol.className = "link-dest-col";
@@ -270,11 +260,6 @@
     });
   }
 
-  function updateProxyWarning() {
-    if (!proxyWarningEl || !linkModeInput) return;
-    proxyWarningEl.hidden = linkModeInput.value !== "proxy";
-  }
-
   function showFormError(el, msg) {
     el.textContent = msg;
     el.hidden = !msg;
@@ -291,7 +276,6 @@
       linkTitleInput.value = link.title || "";
       linkTagsInput.value = (link.tags || []).join(", ");
       linkDescInput.value = link.description || "";
-      linkModeInput.value = link.mode || "redirect";
       linkAppendInput.checked = Boolean(link.allow_path_append);
       deleteLinkBtn.hidden = false;
     } else {
@@ -302,11 +286,9 @@
       linkTitleInput.value = "";
       linkTagsInput.value = state.activeTag || "";
       linkDescInput.value = "";
-      linkModeInput.value = "redirect";
       linkAppendInput.checked = false;
       deleteLinkBtn.hidden = true;
     }
-    updateProxyWarning();
     linkDialog.showModal();
     if (link) {
       linkTargetInput.focus();
@@ -406,10 +388,6 @@
     });
   });
 
-  if (linkModeInput) {
-    linkModeInput.addEventListener("change", updateProxyWarning);
-  }
-
   if (linkForm) {
     linkForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -421,7 +399,6 @@
         title: linkTitleInput.value.trim(),
         description: linkDescInput.value.trim(),
         tags: linkTagsInput.value.split(",").map((t) => t.trim()).filter(Boolean),
-        mode: linkModeInput.value,
         allow_path_append: linkAppendInput.checked,
       };
       const url = id ? `/.api/links/${id}` : "/.api/links";
