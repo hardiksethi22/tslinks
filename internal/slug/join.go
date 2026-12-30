@@ -1,17 +1,15 @@
-// Package proxy validates and joins short-link target URLs.
-package proxy
+package slug
 
 import (
 	"fmt"
 	"net/url"
 	"strings"
-
-	"github.com/hardiksethi22/tslinks/internal/slug"
 )
 
-// JoinTargetURL appends rest to targetURL cleanly without escaping the scheme/host.
+// JoinTargetURL appends rest to targetURL cleanly without escaping the scheme/host
+// or allowing ".." path traversal segments.
 func JoinTargetURL(targetURL, rest string) (*url.URL, error) {
-	target, err := slug.ValidateTargetURL(targetURL)
+	target, err := ValidateTargetURL(targetURL)
 	if err != nil {
 		return nil, err
 	}

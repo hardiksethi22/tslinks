@@ -10,7 +10,7 @@ import (
 	"tailscale.com/tailcfg"
 )
 
-func TestP0DenySharedNodesUnlessAllowlisted(t *testing.T) {
+func TestSharedNodesDeniedUnlessExplicitlyAllowlisted(t *testing.T) {
 	nsTailnet := store.Namespace{
 		OwnerLogin: "alice@example.com",
 		ReadPolicy: store.ReadPolicyTailnet,

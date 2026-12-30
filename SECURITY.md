@@ -26,12 +26,12 @@ Every claim below corresponds to automated tests in this repository. For attacke
 1. **Host Header Validation (`421 Misdirected Request`):**
    - Every route (including `/.healthz` and `/.static/*`) validates the `Host` header before routing.
    - Allowed values: namespace slug, `<slug>.<MagicDNSSuffix>`, namespace tailnet IPs (from `tsnetmgr.Status`), entries in `TSLINKS_EXTRA_HOSTS` / `extra_hosts`, and loopback names (`localhost`, `127.0.0.1`, `::1`) in `--listen-dev` mode only.
-   - Port, case, and a single trailing dot are ignored; empty, malformed, double-dot, userinfo, and repeated `Host` headers are rejected with HTTP `421` (`TestP0HostHeaderValidation`).
+   - Port, case, and a single trailing dot are ignored; empty, malformed, double-dot, userinfo, and repeated `Host` headers are rejected with HTTP `421` (`TestHostHeaderRejectsUnlistedAndMalformedHosts`).
 
 2. **Authentication & Authorization (`WhoIs`):**
    - Every HTML and `/.api/*` route (except `/.healthz` and `/.static/*`) resolves caller identity via `tsnet.Server.LocalClient().WhoIs` (or `StaticResolver` in `--listen-dev` / tests) and enforces `read_policy` (`tailnet`, `owner_only`, `allowlist`) and `edit_policy` (`owner_only`, `shared_tailnet`, `allowlist`) server-side (`TestAuthorizationMatrix`, `TestPolicies`).
-   - First-visitor admin bootstrap is disabled. New installs require `TSLINKS_ADMIN_LOGIN` / `admin_login` (an `admin_login` already persisted in SQLite is preserved); when neither is set, setup instructions are logged once and admin actions are denied (`TestP0NoFirstVisitorAdminBootstrap`, `TestTailscaleResolverAdminAndTagged`).
-   - Cross-tailnet shared nodes (detected via `Hostinfo.ShareeNode()`, non-zero `Node.Sharer`, or a `Node.Name` outside `CurrentTailnet.MagicDNSSuffix`) are marked `Shared`, never receive admin or owner rights, ignore `tag:` allowlist entries, and are denied under `tailnet` and `shared_tailnet` unless their login is explicitly listed in an `allowlist` policy (`TestP0DenySharedNodesUnlessAllowlisted`).
+   - First-visitor admin bootstrap is disabled. New installs require `TSLINKS_ADMIN_LOGIN` / `admin_login` (an `admin_login` already persisted in SQLite is preserved); when neither is set, setup instructions are logged once and admin actions are denied (`TestFreshInstallDeniesAdminUntilConfigured`, `TestTailscaleResolverAdminAndTagged`).
+   - Cross-tailnet shared nodes (detected via `Hostinfo.ShareeNode()`, non-zero `Node.Sharer`, or a `Node.Name` outside `CurrentTailnet.MagicDNSSuffix`) are marked `Shared`, never receive admin or owner rights, ignore `tag:` allowlist entries, and are denied under `tailnet` and `shared_tailnet` unless their login is explicitly listed in an `allowlist` policy (`TestSharedNodesDeniedUnlessExplicitlyAllowlisted`).
    - Tagged nodes cannot become admin, cannot own namespaces, and cannot edit under `shared_tailnet` (`TestTailscaleResolverAdminAndTagged`, `TestAuthorizationMatrix`).
    - `--listen-dev` bypasses `tsnet` and assigns a static local admin identity (`dev@localhost`). Never use it in production.
 
@@ -41,7 +41,7 @@ Every claim below corresponds to automated tests in this repository. For attacke
    - `writeStoreError` classifies errors using typed sentinel errors only, logs unexpected store errors server-side, and returns `"internal server error"` to clients (`TestWriteStoreErrorUsesTypedErrorsAndSanitizesInternal`).
 
 4. **Redirect-Only Targets (Reverse Proxy Removed):**
-   - Reverse-proxy mode has been removed. Migration `002_remove_proxy_mode.sql` converts existing `proxy` rows to `redirect` and enforces `CHECK (mode = 'redirect')`, the links API rejects `mode` fields, and `golink` import forces `redirect` (`TestP0RejectProxyModeAPI`, `TestMigration002ConvertsProxyLinksToRedirect`).
+   - Reverse-proxy mode has been removed. Migration `002_remove_proxy_mode.sql` converts existing `proxy` rows to `redirect` and enforces `CHECK (mode = 'redirect')`, the links API rejects `mode` fields, and `golink` import forces `redirect` (`TestLinksAPIRejectsRemovedProxyMode`, `TestMigration002ConvertsProxyLinksToRedirect`).
    - Target URLs must be absolute `http://` or `https://` URLs (`javascript:`, `data:`, `vbscript:`, and `file:` are rejected); `JoinTargetURL` rejects `..` traversal segments (`TestStoreWALMigrationsAndCRUD`, `TestJoinTargetURLRejectsTraversalAndBadSchemes`, `TestGolinkImportExportRoundtrip`).
 
 5. **SSRF-Safe, Bounded Health Cache:**

@@ -12,7 +12,7 @@ import (
 	"tailscale.com/tailcfg"
 )
 
-func TestP0NoFirstVisitorAdminBootstrap(t *testing.T) {
+func TestFreshInstallDeniesAdminUntilConfigured(t *testing.T) {
 	settings := &memSettings{data: map[string]string{}}
 	var buf bytes.Buffer
 	r := &TailscaleResolver{

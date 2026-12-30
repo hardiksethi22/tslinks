@@ -26,12 +26,11 @@ Each namespace runs in its own goroutine inside `internal/tsnetmgr.Registry` wit
 | `cmd/tslinks` | CLI flags (`--config`, `--listen-dev`, `--version`), startup, health loop, graceful shutdown |
 | `internal/brand` | Single source of truth for binary/display name, module path, image slug, and `Version` |
 | `internal/config` | YAML loading, environment variable overrides, interval clamping, namespace validation/deduplication |
-| `internal/slug` | RFC-1123 namespace validation, short-path normalization, reserved name/prefix checks, `http`/`https` URL validation |
+| `internal/slug` | RFC-1123 namespace validation, short-path normalization, reserved name/prefix checks, `http`/`https` URL validation, and safe path joining (`JoinTargetURL`) |
 | `internal/store` | Pure-Go SQLite (`WAL`, `busy_timeout=5000`, `foreign_keys=ON`, `synchronous=NORMAL`, `MaxOpenConns(1)`), embedded migrations |
 | `internal/auth` | `TailscaleResolver` (`WhoIs`, shared-node detection, configured/stored admin lookup), `StaticResolver` (`--listen-dev`/tests), `CanRead`/`CanEdit`/`CanManage*` |
 | `internal/tsnetmgr` | Isolated per-namespace `tsnet.Server` lifecycle registry, status tracking (`IPs`, `MagicDNSSuffix`), login URL extraction |
 | `internal/health` | Opt-in SSRF-safe, LRU-bounded cached `HEAD` (fallback `GET` on `405`/`501`) probes with DNS-rebinding mitigation and `Delete`/`Prune` |
-| `internal/proxy` | Target URL validation and safe path joining (`JoinTargetURL`) |
 | `internal/web` | Embedded templates/static assets split across `server`, `middleware`, `pages`, `links_api`, `namespaces_api`, `redirects`, and `golink_import` |
 
 ## SQLite Schema
