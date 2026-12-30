@@ -3,56 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>tslinks — Interactive Demo</title>
-  <meta name="description" content="Zero-backend browser demo of tslinks: multi-namespace short links with instant search, tags, health dots, import/export, and simulated tsnet namespace policies.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23224ec7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/svg%3E">
+  <title>homelab — tslinks</title>
   <link rel="stylesheet" href="./app.css">
 </head>
-<body>
+<body data-demo-page="dashboard">
   <div class="shell">
     <div class="demo-banner" role="note">
       <span class="demo-banner-copy">
         <span class="demo-dot" aria-hidden="true"></span>
-        <span><strong>Interactive Demo</strong> — changes stay in your browser (<code>localStorage</code>). Sample <code>100.64.0.x</code> targets open a preview toast instead of navigating.</span>
+        <span><strong>Interactive Demo</strong> — rendered from the real <code>tslinks</code> templates &amp; assets with mocked <code>fetch()</code> (<code>localStorage</code>).</span>
       </span>
       <button type="button" class="demo-banner-btn" id="btn-reset-demo">Reset demo</button>
     </div>
 
     <header class="topbar">
       <div class="brand-group">
-        <span class="brand" aria-label="tslinks">
+        <a class="brand" href="./index.html" aria-label="tslinks home">
           <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
           </svg>
           <span class="brand-name">tslinks</span>
-        </span>
-        <div id="ns-switcher" class="ns-switcher" role="group" aria-label="Switch namespace"></div>
-        <span class="dev-pill">demo</span>
+        </a>
+        
+        <nav class="ns-switcher" aria-label="Switch namespace">
+          
+          <a class="ns-switch-link active" href="./index.html?ns=homelab" aria-current="page" title="Homelab">homelab</a>
+          
+          <a class="ns-switch-link" href="./index.html?ns=personal" title="Personal">personal</a>
+          
+        </nav>
+        
+        
       </div>
 
       <nav class="topbar-actions" aria-label="Workspace actions">
-        <div class="segmented" role="tablist" aria-label="Switch view">
-          <button type="button" class="seg-btn active" id="tab-dashboard" role="tab" aria-selected="true" aria-controls="view-dashboard">Dashboard</button>
-          <button type="button" class="seg-btn" id="tab-admin" role="tab" aria-selected="false" aria-controls="view-admin">Admin</button>
-        </div>
+        
+        <a class="btn btn-ghost" href="./admin.html">Namespaces</a>
+        
         <button type="button" class="btn btn-secondary" id="btn-import-export">Import / Export</button>
+        
         <button type="button" class="btn btn-primary" id="btn-add-link">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14"/>
           </svg>
           <span>Add link</span>
         </button>
-        <button type="button" class="btn btn-primary" id="btn-new-ns" hidden>
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14"/>
-          </svg>
-          <span>New namespace</span>
-        </button>
+        
       </nav>
     </header>
 
-    <main id="view-dashboard" class="main" role="tabpanel" aria-labelledby="tab-dashboard">
+    <main class="main">
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"/>
@@ -81,21 +82,9 @@
       <section id="links-container" class="links-panel" aria-label="Short links"></section>
     </main>
 
-    <main id="view-admin" class="main" role="tabpanel" aria-labelledby="tab-admin" hidden>
-      <div class="notice notice-info">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10"/>
-          <path d="M12 16v-4M12 8h.01"/>
-        </svg>
-        <div>In a live deployment, each namespace runs its own isolated <code>tsnet</code> node with its own MagicDNS hostname (e.g. <code>http://homelab/grafana</code>). New namespaces added in this demo stay simulated in <code>needs_login</code> inside your browser.</div>
-      </div>
-
-      <section id="namespaces-list" class="ns-list" aria-label="Configured namespaces"></section>
-    </main>
-
     <footer class="footer">
-      <span id="footer-user" class="footer-user">alice@example.com · demo admin</span>
-      <span id="footer-keys" class="footer-keys"><kbd>/</kbd> search · <kbd>Enter</kbd> preview top match · <kbd>n</kbd> add · <kbd>Esc</kbd> clear</span>
+      <span class="footer-user">Alice</span>
+      <span class="footer-keys"><kbd>/</kbd> search · <kbd>Enter</kbd> open top match · <kbd>Esc</kbd> clear</span>
     </footer>
   </div>
 
@@ -118,12 +107,12 @@
             <span class="input-prefix" id="link-prefix">homelab/</span>
             <input id="link-short" name="short_path" type="text" required placeholder="grafana" autocomplete="off" spellcheck="false">
           </div>
-          <span class="field-hint">Lowercase letters, numbers, hyphens, underscores, or slashes (e.g. docs/api).</span>
+          <span class="field-hint">Lowercase letters, numbers, hyphens, or slashes (e.g. docs/api).</span>
         </div>
 
         <div class="field">
           <label for="link-target">Destination URL</label>
-          <input id="link-target" name="target_url" type="url" required placeholder="http://100.64.0.11:3000" autocomplete="off" spellcheck="false">
+          <input id="link-target" name="target_url" type="url" required placeholder="https://grafana.homelab.ts.net" autocomplete="off" spellcheck="false">
         </div>
 
         <div class="field-row">
@@ -173,127 +162,48 @@
 
       <div class="dialog-body">
         <div class="io-section">
-          <div class="io-head-row">
-            <h3 id="export-heading">Export homelab</h3>
-            <div class="segmented" role="group" aria-label="Export format">
-              <button type="button" class="seg-btn active" id="export-fmt-json" aria-pressed="true">JSON</button>
-              <button type="button" class="seg-btn" id="export-fmt-jsonl" aria-pressed="false">JSONL</button>
-            </div>
-          </div>
-          <p class="field-hint">Preview or download links in JSON or <code>tailscale/golink</code> compatible JSONL format.</p>
-          <textarea id="export-preview" rows="5" class="mono-area" readonly aria-label="Export preview"></textarea>
+          <h3>Export homelab</h3>
+          <p class="field-hint">Download links in JSON or <code>tailscale/golink</code> compatible JSONL format.</p>
           <div class="io-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-export">Copy preview</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-download-export">Download file</button>
+            <a class="btn btn-secondary" href="/.api/export">Download JSON</a>
+            <a class="btn btn-secondary" href="/.api/export?format=jsonl">Download JSONL</a>
           </div>
         </div>
 
+        
         <hr class="divider">
-
         <div class="io-section">
           <h3>Import golink JSON / JSONL</h3>
-          <p class="field-hint">Supports arrays, <code>{"links":[...]}</code> wrappers, and <code>golink /.export</code> JSONL lines (<code>Short</code>, <code>Long</code>). Only <code>http://</code> and <code>https://</code> targets are accepted.</p>
+          <p class="field-hint">Supports arrays, wrapper objects, and <code>golink /.export</code> JSONL lines (<code>Short</code>, <code>Long</code>, <code>Created</code>, <code>LastEdit</code>, <code>Owner</code>). Invalid schemes are skipped and reported.</p>
           <div class="field">
             <label for="import-file">Choose file <span class="opt">or paste below</span></label>
             <input id="import-file" type="file" accept=".json,.jsonl,.ndjson,application/json">
           </div>
           <div class="field">
             <label for="import-text">Payload</label>
-            <textarea id="import-text" rows="5" class="mono-area" placeholder='{"Short":"wiki","Long":"http://100.64.0.60:8000","Owner":"bob@example.com"}'></textarea>
+            <textarea id="import-text" rows="6" class="mono-area" placeholder='{"Short":"gh","Long":"https://github.com","Owner":"you@example.com"}'></textarea>
           </div>
           <div id="import-result" class="notice" hidden></div>
         </div>
+        
       </div>
 
       <div class="dialog-foot">
         <div></div>
         <div class="dialog-foot-right">
           <button type="button" class="btn btn-secondary" data-close="io-dialog">Close</button>
+          
           <button type="button" class="btn btn-primary" id="btn-run-import">Import links</button>
+          
         </div>
       </div>
     </div>
   </dialog>
 
-  <dialog id="ns-dialog" class="dialog" aria-labelledby="ns-dialog-title">
-    <form id="ns-form" class="dialog-form" novalidate>
-      <div class="dialog-head">
-        <h2 id="ns-dialog-title">New namespace</h2>
-        <button type="button" class="icon-btn" data-close="ns-dialog" aria-label="Close dialog">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="dialog-body">
-        <input type="hidden" id="ns-editing-slug">
-        <div class="field-row">
-          <div class="field">
-            <label for="ns-slug">Slug (MagicDNS hostname)</label>
-            <input id="ns-slug" type="text" required placeholder="team-ops" autocomplete="off" spellcheck="false">
-            <span class="field-hint">Lowercase RFC-1123 label (a-z, 0-9, hyphens).</span>
-          </div>
-          <div class="field">
-            <label for="ns-display-name">Display name</label>
-            <input id="ns-display-name" type="text" placeholder="Team Ops">
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="ns-desc">Description <span class="opt">optional</span></label>
-          <input id="ns-desc" type="text" placeholder="Shared runbooks and monitoring links">
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label for="ns-read-policy">Read access</label>
-            <select id="ns-read-policy">
-              <option value="tailnet">Tailnet (all peers)</option>
-              <option value="allowlist">Allowlist</option>
-              <option value="owner_only">Owner only</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="ns-edit-policy">Edit access</label>
-            <select id="ns-edit-policy">
-              <option value="owner_only">Owner only</option>
-              <option value="shared_tailnet">Shared tailnet</option>
-              <option value="allowlist">Allowlist</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="ns-owner">Owner login</label>
-          <input id="ns-owner" type="text" placeholder="alice@example.com">
-        </div>
-
-        <div class="field">
-          <label for="ns-allowlist">Allowlist <span class="opt">comma-separated logins or tag:name</span></label>
-          <input id="ns-allowlist" type="text" placeholder="bob@example.com, tag:eng">
-        </div>
-
-        <label class="checkbox-field" for="ns-health-dots">
-          <input id="ns-health-dots" type="checkbox">
-          <span>Show simulated health dots on dashboard</span>
-        </label>
-
-        <div id="ns-error" class="notice notice-error" hidden></div>
-      </div>
-
-      <div class="dialog-foot">
-        <button type="button" class="btn btn-danger-ghost" id="btn-delete-ns" hidden>Remove namespace</button>
-        <div class="dialog-foot-right">
-          <button type="button" class="btn btn-secondary" data-close="ns-dialog">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="btn-save-ns">Save namespace</button>
-        </div>
-      </div>
-    </form>
-  </dialog>
-
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./demo.js"></script>
+  <script type="application/json" id="tslinks-bootstrap">{}</script>
+  <script src="./mock-fetch.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>

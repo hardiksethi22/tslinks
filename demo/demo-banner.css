@@ -1,0 +1,50 @@
+/* Demo-only banner appended to generated demo/app.css */
+.demo-banner {
+  margin-top: 12px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-tint);
+  color: var(--warn);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.demo-banner-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.demo-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  flex-shrink: 0;
+}
+
+.demo-banner-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--warn);
+  background: var(--surface);
+  border: 1px solid var(--warn-border);
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 140ms var(--ease-out), background-color 140ms ease, color 140ms ease;
+}
+
+.demo-banner-btn:active {
+  transform: scale(0.97);
+}
