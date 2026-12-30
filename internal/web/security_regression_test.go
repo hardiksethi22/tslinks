@@ -22,7 +22,7 @@ func (m *hostStatusManager) Status(string) tsnetmgr.Status {
 	return m.status
 }
 
-func TestP0HostHeaderValidation(t *testing.T) {
+func TestHostHeaderRejectsUnlistedAndMalformedHosts(t *testing.T) {
 	admin := auth.Identity{Login: "alice@example.com", DisplayName: "Alice", IsAdmin: true}
 	st, err := store.Open(filepath.Join(t.TempDir(), "host.db"))
 	if err != nil {
