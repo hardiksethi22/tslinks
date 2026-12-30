@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create {{.Namespace.Slug}}/{{.ShortPath}} — tslinks</title>
+  <link rel="stylesheet" href="/.static/app.css">
+</head>
+<body>
+  <div class="shell shell-narrow">
+    <header class="topbar">
+      <div class="brand-group">
+        <a class="brand" href="/">
+          <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+          <span class="brand-name">tslinks</span>
+        </a>
+        <span class="ns-pill">{{.Namespace.Slug}}</span>
+      </div>
+      <a class="btn btn-ghost" href="/">All links</a>
+    </header>
+
+    <main class="main">
+      <section class="card">
+        <h1 class="card-title">Create <code class="inline-slug">http://{{.BaseURL}}/{{.ShortPath}}</code>?</h1>
+        <p class="card-sub">No short link exists at this path yet. Add a destination URL to claim it.</p>
+
+        <form id="create-missing-form" class="dialog-body form-plain" novalidate>
+          <input type="hidden" id="cm-short" value="{{.ShortPath}}">
+
+          <div class="field">
+            <label for="cm-target">Destination URL</label>
+            <input id="cm-target" type="url" required autofocus placeholder="https://example.internal" autocomplete="off" spellcheck="false">
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cm-title">Title <span class="opt">optional</span></label>
+              <input id="cm-title" type="text" placeholder="Service name">
+            </div>
+            <div class="field">
+              <label for="cm-mode">Mode</label>
+              <select id="cm-mode">
+                <option value="redirect">Redirect (302 — recommended)</option>
+                <option value="proxy">Reverse proxy (opt-in)</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="checkbox-field" for="cm-append">
+            <input id="cm-append" type="checkbox">
+            <span>Allow path append <span class="opt">(/{{.ShortPath}}/rest)</span></span>
+          </label>
+
+          <div id="cm-proxy-warning" class="notice notice-warning" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+              <path d="M12 9v4M12 17h.01"/>
+            </svg>
+            <div><strong>Proxy mode relays traffic through tslinks.</strong> Prefer redirect unless you explicitly need URL masking.</div>
+          </div>
+
+          <div id="cm-error" class="notice notice-error" hidden></div>
+
+          <div class="card-actions">
+            <a class="btn btn-secondary" href="/">Back to dashboard</a>
+            <button type="submit" class="btn btn-primary" id="cm-submit">Create link</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+  <script src="/.static/create.js"></script>
+</body>
+</html>

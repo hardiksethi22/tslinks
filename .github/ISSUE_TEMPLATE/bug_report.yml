@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible bug in tslinks
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, please do **not** open a public issue — use a [private GitHub Security Advisory](https://github.com/hardiksethi22/tslinks/security/advisories/new) instead.
+  - type: input
+    id: version
+    attributes:
+      label: tslinks version
+      description: Output of `tslinks --version` or container image tag
+      placeholder: "tslinks 0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment method
+      options:
+        - Prebuilt binary
+        - go install / built from source
+        - Docker / Docker Compose
+        - Dev preview (--listen-dev)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start tslinks with ...
+        2. Request ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or config
+      description: Please redact auth keys, OAuth secrets, and private tailnet details before pasting.
+      render: text

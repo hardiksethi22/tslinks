@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-30
+
+### Added
+
+- Multi-namespace `tailscale.com/tsnet` short-link server in a single `CGO_ENABLED=0` static binary with centralized branding in `internal/brand/brand.go`.
+- Pure-Go SQLite storage (`modernc.org/sqlite`) with WAL mode, foreign keys, embedded schema migrations, and single-writer connection pooling.
+- Server-side Tailscale `WhoIs` identity resolution with automatic first-user admin bootstrap (or explicit `TSLINKS_ADMIN_LOGIN`) and per-namespace `read_policy` (`tailnet`, `owner_only`, `allowlist`) and `edit_policy` (`owner_only`, `shared_tailnet`, `allowlist`).
+- Dynamic namespace lifecycle management (`internal/tsnetmgr`) with optional Tailscale OAuth (`TS_CLIENT_SECRET`, `TS_ADVERTISE_TAGS`) and interactive `NeedsLogin` URL tracking.
+- Embedded zero-CDN micro-dashboard (`/`), namespace admin console (`/.admin`), REST API (`/.api/*`), and missing-link creation prompt for editors.
+- Strict target URL validation (`http`/`https` only), CSRF/origin checks, `Content-Security-Policy` hardening, optional per-link `allow_path_append`, and opt-in reverse-proxy mode (`mode: proxy`) with hop-by-hop header stripping.
+- Opt-in, SSRF-safe cached health checker (`internal/health`) with DNS-rebinding mitigation, redirect re-validation, bounded concurrency, and configurable interval (`TSLINKS_HEALTH_INTERVAL`, minimum `15s`).
+- Lossless `tailscale/golink` JSON/JSONL import and export (`/.api/import`, `/.api/export`).
+- Local `--listen-dev` preview mode, YAML + environment variable configuration (`internal/config`), and `config_test.go` coverage.
+- Multi-stage distroless non-root `Dockerfile`, hardened `docker-compose.yml`, SHA-pinned GitHub Actions CI/Docker/Release workflows, Dependabot config, issue/PR templates, and documentation.

@@ -1,0 +1,27 @@
+services:
+  tslinks:
+    image: ghcr.io/hardiksethi22/tslinks:latest
+    build: .
+    container_name: tslinks
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - TSLINKS_DATA_DIR=/data
+      - TSLINKS_NAMESPACES=${TSLINKS_NAMESPACES:-homelab}
+      - TSLINKS_ADMIN_LOGIN=${TSLINKS_ADMIN_LOGIN:-}
+      - TSLINKS_ENABLE_TLS=${TSLINKS_ENABLE_TLS:-false}
+      - TSLINKS_HEALTH_INTERVAL=${TSLINKS_HEALTH_INTERVAL:-0}
+      # Provide either a reusable auth key OR OAuth credentials for dynamic namespace creation:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_CLIENT_SECRET=${TS_CLIENT_SECRET:-}
+      - TS_ADVERTISE_TAGS=${TS_ADVERTISE_TAGS:-}
+      - TS_CONTROL_URL=${TS_CONTROL_URL:-}
+    volumes:
+      - tslinks-data:/data
+
+volumes:
+  tslinks-data:

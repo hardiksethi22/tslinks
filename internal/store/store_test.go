@@ -1,0 +1,124 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/hardiksethi22/tslinks/internal/slug"
+)
+
+func openTestStore(t *testing.T) *Store {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func TestStoreWALMigrationsAndCRUD(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+
+	mode, err := s.JournalMode(ctx)
+	if err != nil {
+		t.Fatalf("JournalMode: %v", err)
+	}
+	if mode != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", mode)
+	}
+
+	ns, err := s.CreateNamespace(ctx, Namespace{
+		Slug:           "homelab",
+		DisplayName:    "Homelab",
+		OwnerLogin:     "Alice@Example.com",
+		ReadPolicy:     ReadPolicyTailnet,
+		EditPolicy:     EditPolicyOwnerOnly,
+		Allowlist:      []string{"Bob@Example.com", "bob@example.com"},
+		ShowHealthDots: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateNamespace: %v", err)
+	}
+	if ns.OwnerLogin != "alice@example.com" || len(ns.Allowlist) != 1 || !ns.ShowHealthDots {
+		t.Fatalf("unexpected namespace: %+v", ns)
+	}
+
+	if _, err := s.CreateNamespace(ctx, Namespace{Slug: "homelab"}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("duplicate namespace err = %v, want ErrConflict", err)
+	}
+
+	// Reject dangerous URL schemes at the store layer too.
+	for _, bad := range []string{"javascript:alert(1)", "data:text/html,hi", "file:///etc/passwd", "vbscript:x"} {
+		if _, err := s.CreateLink(ctx, Link{
+			NamespaceID: ns.ID,
+			ShortPath:   "bad",
+			TargetURL:   bad,
+		}); !errors.Is(err, slug.ErrInvalidTargetURL) {
+			t.Fatalf("CreateLink(%q) err = %v, want ErrInvalidTargetURL", bad, err)
+		}
+	}
+
+	link, err := s.CreateLink(ctx, Link{
+		NamespaceID:     ns.ID,
+		ShortPath:       "/Grafana/",
+		TargetURL:       "https://grafana.internal",
+		Title:           "Grafana",
+		Tags:            []string{"ops", "Monitoring", "ops"},
+		Mode:            ModeRedirect,
+		AllowPathAppend: true,
+		CreatedBy:       "alice@example.com",
+	})
+	if err != nil {
+		t.Fatalf("CreateLink: %v", err)
+	}
+	if link.ShortPath != "grafana" || len(link.Tags) != 2 {
+		t.Fatalf("unexpected link: %+v", link)
+	}
+
+	if err := s.RecordClick(ctx, link.ID); err != nil {
+		t.Fatalf("RecordClick: %v", err)
+	}
+	if err := s.RecordClick(ctx, link.ID); err != nil {
+		t.Fatalf("RecordClick 2: %v", err)
+	}
+
+	got, err := s.GetLinkByPath(ctx, ns.ID, "grafana")
+	if err != nil {
+		t.Fatalf("GetLinkByPath: %v", err)
+	}
+	if got.ClickCount != 2 || got.LastClickedAt == nil {
+		t.Fatalf("click tracking failed: count=%d last=%v", got.ClickCount, got.LastClickedAt)
+	}
+
+	got.Title = "Grafana Prod"
+	updated, err := s.UpdateLink(ctx, got)
+	if err != nil {
+		t.Fatalf("UpdateLink: %v", err)
+	}
+	if updated.Title != "Grafana Prod" {
+		t.Fatalf("updated title = %q", updated.Title)
+	}
+
+	// Foreign-key ON DELETE CASCADE removes links when namespace is deleted.
+	if err := s.DeleteNamespace(ctx, "homelab"); err != nil {
+		t.Fatalf("DeleteNamespace: %v", err)
+	}
+	if _, err := s.GetLinkByID(ctx, ns.ID, link.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("link survived namespace delete: err=%v", err)
+	}
+
+	// Settings atomic first-write bootstrap.
+	v1, err := s.SetSettingIfUnset(ctx, "admin_login", "first@example.com")
+	if err != nil || v1 != "first@example.com" {
+		t.Fatalf("SetSettingIfUnset first = (%q, %v)", v1, err)
+	}
+	v2, err := s.SetSettingIfUnset(ctx, "admin_login", "second@example.com")
+	if err != nil || v2 != "first@example.com" {
+		t.Fatalf("SetSettingIfUnset second = (%q, %v), want first@example.com", v2, err)
+	}
+}

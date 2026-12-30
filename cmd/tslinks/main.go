@@ -1,0 +1,221 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/hardiksethi22/tslinks/internal/auth"
+	"github.com/hardiksethi22/tslinks/internal/brand"
+	"github.com/hardiksethi22/tslinks/internal/config"
+	"github.com/hardiksethi22/tslinks/internal/health"
+	"github.com/hardiksethi22/tslinks/internal/store"
+	"github.com/hardiksethi22/tslinks/internal/tsnetmgr"
+	"github.com/hardiksethi22/tslinks/internal/web"
+)
+
+func main() {
+	var (
+		configPath  string
+		listenDev   string
+		showVersion bool
+	)
+	flag.StringVar(&configPath, "config", "", "optional path to YAML configuration file")
+	flag.StringVar(&listenDev, "listen-dev", "", "local loopback listen address for dev/preview without tsnet (never for production)")
+	flag.BoolVar(&showVersion, "version", false, "print version and exit")
+	flag.Parse()
+
+	if showVersion {
+		fmt.Printf("%s %s\n", brand.BinaryName, brand.Version)
+		return
+	}
+
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+	cfg, err := config.Load(configPath, listenDev)
+	if err != nil {
+		logger.Fatalf("config error: %v", err)
+	}
+
+	dbPath := filepath.Join(cfg.DataDir, "tslinks.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		logger.Fatalf("store error: %v", err)
+	}
+	defer func() {
+		if err := st.Close(); err != nil {
+			logger.Printf("store close error: %v", err)
+		}
+	}()
+
+	for _, nsSlug := range cfg.Namespaces {
+		if _, err := st.EnsureNamespace(context.Background(), nsSlug, cfg.AdminLogin); err != nil {
+			logger.Fatalf("bootstrap namespace %q: %v", nsSlug, err)
+		}
+	}
+
+	existing, err := st.ListNamespaces(context.Background())
+	if err != nil {
+		logger.Fatalf("list namespaces: %v", err)
+	}
+	if len(existing) == 0 && cfg.ListenDev != "" {
+		ns, err := st.EnsureNamespace(context.Background(), "dev", "dev@localhost")
+		if err != nil {
+			logger.Fatalf("create dev namespace: %v", err)
+		}
+		existing = []store.Namespace{ns}
+	}
+	if len(existing) == 0 {
+		logger.Fatalf("no namespaces configured; set TSLINKS_NAMESPACES (e.g. homelab,personal)")
+	}
+
+	checker := health.NewChecker(nil, cfg.HealthInterval, 3*time.Second)
+
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var (
+		handlersMu sync.Mutex
+		handlers   []*web.Handler
+	)
+	trackHandler := func(h *web.Handler) {
+		handlersMu.Lock()
+		handlers = append(handlers, h)
+		handlersMu.Unlock()
+	}
+	waitHandlers := func() {
+		handlersMu.Lock()
+		snapshot := append([]*web.Handler(nil), handlers...)
+		handlersMu.Unlock()
+		for _, h := range snapshot {
+			h.Wait()
+		}
+	}
+
+	if cfg.HealthInterval > 0 {
+		go runHealthLoop(rootCtx, st, checker, cfg.HealthInterval)
+	}
+
+	if cfg.ListenDev != "" {
+		nsSlug := existing[0].Slug
+		h := web.NewHandler(nsSlug, web.Deps{
+			Store: st,
+			Resolver: auth.StaticResolver{
+				Identity: auth.Identity{
+					Login:       "dev@localhost",
+					DisplayName: "Local Dev",
+					NodeName:    "localhost",
+					IsAdmin:     true,
+				},
+			},
+			Health:           checker,
+			CanCreateDynamic: true,
+			DevMode:          true,
+		})
+		trackHandler(h)
+
+		srv := &http.Server{
+			Addr:              cfg.ListenDev,
+			Handler:           h,
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		go func() {
+			<-rootCtx.Done()
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = srv.Shutdown(shutCtx)
+		}()
+
+		logger.Printf("%s dev preview listening on http://%s (namespace=%s, NO tsnet auth)", brand.DisplayName, cfg.ListenDev, nsSlug)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Fatalf("dev server failed: %v", err)
+		}
+		waitHandlers()
+		return
+	}
+
+	var mgr *tsnetmgr.Registry
+	factory := tsnetmgr.NewTSNetFactory(tsnetmgr.TSNetConfig{
+		DataDir:       cfg.DataDir,
+		AuthKey:       cfg.AuthKey,
+		ClientSecret:  cfg.ClientSecret,
+		AdvertiseTags: cfg.AdvertiseTags,
+		ControlURL:    cfg.ControlURL,
+		EnableTLS:     cfg.EnableTLS,
+		Logger:        logger,
+		BuildHandler: func(nsSlug string, whois tsnetmgr.WhoIsFunc) http.Handler {
+			resolver := &auth.TailscaleResolver{
+				WhoIs:           auth.WhoIsFunc(whois),
+				ConfiguredAdmin: cfg.AdminLogin,
+				Settings:        st,
+			}
+			h := web.NewHandler(nsSlug, web.Deps{
+				Store:            st,
+				Manager:          mgr,
+				Resolver:         resolver,
+				Health:           checker,
+				CanCreateDynamic: cfg.SupportsDynamicNamespaces(),
+			})
+			trackHandler(h)
+			return h
+		},
+	})
+	mgr = tsnetmgr.NewRegistry(factory)
+
+	for _, ns := range existing {
+		if err := mgr.StartNamespace(rootCtx, ns.Slug); err != nil {
+			logger.Printf("failed to start namespace %q: %v", ns.Slug, err)
+		}
+	}
+
+	logger.Printf("%s %s started %d namespace(s)", brand.DisplayName, brand.Version, len(existing))
+	<-rootCtx.Done()
+	logger.Printf("shutting down %s...", brand.DisplayName)
+	if err := mgr.CloseAll(); err != nil {
+		logger.Printf("shutdown error: %v", err)
+	}
+	waitHandlers()
+}
+
+func runHealthLoop(ctx context.Context, st *store.Store, checker *health.Checker, interval time.Duration) {
+	run := func() {
+		namespaces, err := st.ListNamespaces(ctx)
+		if err != nil {
+			return
+		}
+		for _, ns := range namespaces {
+			if !ns.ShowHealthDots {
+				continue
+			}
+			links, err := st.ListLinks(ctx, ns.ID)
+			if err != nil {
+				continue
+			}
+			for _, l := range links {
+				if ctx.Err() != nil {
+					return
+				}
+				checker.Check(ctx, l.TargetURL)
+			}
+		}
+	}
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run()
+		}
+	}
+}

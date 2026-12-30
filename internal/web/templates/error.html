@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — tslinks</title>
+  <link rel="stylesheet" href="/.static/app.css">
+</head>
+<body>
+  <div class="shell shell-narrow">
+    <header class="topbar">
+      <div class="brand-group">
+        <a class="brand" href="/">
+          <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+          <span class="brand-name">tslinks</span>
+        </a>
+        <span class="ns-pill">{{.Namespace}}</span>
+      </div>
+    </header>
+    <main class="main">
+      <section class="card">
+        <p class="status-code mono-num">{{.Status}}</p>
+        <h1 class="card-title">{{.Title}}</h1>
+        <p class="card-sub">{{.Message}}</p>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="/">Back to {{.Namespace}}</a>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
