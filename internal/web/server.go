@@ -114,6 +114,8 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request) {
 		h.handleAPIImport(w, r, caller)
 	case rest == "health":
 		h.handleAPIHealth(w, r, caller)
+	case rest == "audit":
+		h.handleAPIAudit(w, r, caller)
 	case rest == "namespaces":
 		h.handleAPINamespaces(w, r, caller)
 	case strings.HasPrefix(rest, "namespaces/"):

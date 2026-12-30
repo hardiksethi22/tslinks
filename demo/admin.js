@@ -7,6 +7,7 @@
   state.namespaces = Array.isArray(state.namespaces) ? state.namespaces : [];
 
   const listEl = document.getElementById("namespaces-list");
+  const auditListEl = document.getElementById("audit-log-list");
   const oauthNoteEl = document.getElementById("oauth-note");
   const nsDialog = document.getElementById("ns-dialog");
   const nsForm = document.getElementById("ns-form");
@@ -194,12 +195,65 @@
     if (item) nsDisplayInput.focus(); else nsSlugInput.focus();
   }
 
+  async function refreshAudit() {
+    if (!auditListEl) return;
+    const resp = await fetch("/.api/audit?limit=50", { headers: { "Accept": "application/json" } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    auditListEl.textContent = "";
+    if (entries.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "field-hint";
+      empty.textContent = "No audit events recorded yet.";
+      auditListEl.appendChild(empty);
+      return;
+    }
+    for (const e of entries) {
+      const card = document.createElement("article");
+      card.className = "ns-card";
+      const meta = document.createElement("div");
+      meta.className = "ns-meta-grid";
+      const add = (k, v) => {
+        const s = document.createElement("span");
+        const strong = document.createElement("strong");
+        strong.textContent = k + ": ";
+        s.appendChild(strong);
+        s.appendChild(document.createTextNode(v));
+        meta.appendChild(s);
+      };
+      add("Action", e.action);
+      add("Actor", e.actor);
+      add("Namespace", e.namespace_slug);
+      add("Resource", `${e.resource_type} #${e.resource_id}`);
+      add("When", e.created_at);
+      card.appendChild(meta);
+      if (e.before_json || e.after_json) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Before / After JSON";
+        details.appendChild(summary);
+        const pre = document.createElement("pre");
+        pre.style.overflowX = "auto";
+        pre.style.fontSize = "0.75rem";
+        pre.textContent = JSON.stringify({
+          before: e.before_json ? JSON.parse(e.before_json) : null,
+          after: e.after_json ? JSON.parse(e.after_json) : null,
+        }, null, 2);
+        details.appendChild(pre);
+        card.appendChild(details);
+      }
+      auditListEl.appendChild(card);
+    }
+  }
+
   async function refresh() {
     const resp = await fetch("/.api/namespaces", { headers: { "Accept": "application/json" } });
     if (!resp.ok) return;
     const data = await resp.json();
     state.namespaces = Array.isArray(data.namespaces) ? data.namespaces : [];
     render();
+    await refreshAudit();
   }
 
   const newBtn = document.getElementById("btn-new-ns");
@@ -283,4 +337,5 @@
   }
 
   render();
+  void refreshAudit();
 })();
