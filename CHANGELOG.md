@@ -5,11 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-30
 
-### Removed
+### Security
 
-- **Security:** Removed reverse-proxy mode (`mode: proxy`) because proxied content was served on the same origin as `/.api/*` and targets were not blocked against loopback or link-local addresses. Removed the HTTP reverse proxy from `internal/proxy` (retaining `JoinTargetURL`), removed the `mode` option from the links API, UI, import/export, and demo, and added SQLite migration `002_remove_proxy_mode.sql` to convert existing `proxy` links to `redirect` and enforce `CHECK (mode = 'redirect')`.
+- Removed reverse-proxy mode (`mode: proxy`) because proxied content shared the same origin as `/.api/*` and targets were not checked against loopback or link-local addresses. Retained `proxy.JoinTargetURL`, removed `mode` from the links API, UI, import/export, and demo, and added SQLite migration `002_remove_proxy_mode.sql` to convert existing `proxy` links to `redirect` and enforce `CHECK (mode = 'redirect')`.
+- Validated the `Host` header on every route (including `/.healthz` and `/.static/*`), allowing only the namespace slug, MagicDNS FQDN, tailnet IPs, `TSLINKS_EXTRA_HOSTS` (`extra_hosts`), and loopback names in `--listen-dev` mode; rejected others (including malformed or repeated headers) with HTTP `421`.
+- Removed first-visitor admin bootstrap. New installs require `TSLINKS_ADMIN_LOGIN` (existing `admin_login` stored in SQLite is preserved); when unset, admin actions are denied and setup instructions are logged once.
+- Denied cross-tailnet shared nodes (via `Hostinfo.ShareeNode()`, non-zero `Node.Sharer`, or foreign `MagicDNSSuffix`) under `tailnet` and `shared_tailnet` policies, blocked them from admin/owner rights and `tag:` allowlist matches, and permitted them only when explicitly allowlisted by login.
+- Added `docs/threat-model.md`, aligned `README.md`/`SECURITY.md` with test-proven claims, and added `govulncheck@v1.11.0` to CI.
+
+### Fixed
+
+- Added typed store sentinel errors (`ErrInvalidReadPolicy`, `ErrInvalidEditPolicy`, `ErrInvalidLinkMode`) and sanitized unexpected `500` errors (logging raw details server-side).
+- Handled namespace rename errors from `StopNamespace`, `os.Rename`, and `StartNamespace` with DB/directory rollback and replaced the fixed `250ms` sleep with deterministic response-flush synchronization.
+- Bounded the health checker cache with O(1) LRU eviction (`defaultMaxEntries = 1024`) and pruned entries on link update/delete, namespace delete, and each health loop cycle.
+
+### Changed
+
+- Split `internal/web/server.go` into focused files (`server`, `middleware`, `pages`, `links_api`, `namespaces_api`, `redirects`).
+- Generated `demo/` directly from `internal/web/templates/` and `internal/web/static/` via `scripts/build-demo` with a `localStorage`-backed `fetch()` mock, deleted hand-maintained `demo/demo.js`, and added a drift check in CI.
+- Added 510 table-driven authorization matrix subtests in `internal/web/authz_test.go`.
 
 ## [0.1.3] - 2026-12-30
 

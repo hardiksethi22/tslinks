@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| `0.1.x` | Security hardening pending `0.2.0` release |
+| `0.2.x` | Yes |
 
 ## Reporting a Vulnerability
 

@@ -27,18 +27,18 @@ Single-binary, multi-namespace `golink` server built on `tailscale.com/tsnet` an
 ### Go install
 
 ```bash
-go install github.com/hardiksethi22/tslinks/cmd/tslinks@v0.1.3
+go install github.com/hardiksethi22/tslinks/cmd/tslinks@v0.2.0
 TSLINKS_NAMESPACES=homelab,personal TSLINKS_DATA_DIR=./data tslinks
 ```
 
 ### Prebuilt binaries
 
-Download the archive for your OS/architecture (`linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/hardiksethi22/tslinks/releases/tag/v0.1.3):
+Download the archive for your OS/architecture (`linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/hardiksethi22/tslinks/releases/tag/v0.2.0):
 
 ```bash
-tar -xzf tslinks_0.1.3_linux_amd64.tar.gz
+tar -xzf tslinks_0.2.0_linux_amd64.tar.gz
 sha256sum -c --ignore-missing SHA256SUMS.txt
-TSLINKS_NAMESPACES=homelab,personal TSLINKS_DATA_DIR=./data ./tslinks_0.1.3_linux_amd64/tslinks
+TSLINKS_NAMESPACES=homelab,personal TSLINKS_DATA_DIR=./data ./tslinks_0.2.0_linux_amd64/tslinks
 ```
 
 ### Docker & Docker Compose
@@ -51,7 +51,7 @@ docker run --rm -d \
   --security-opt=no-new-privileges \
   -e TSLINKS_NAMESPACES=homelab,personal \
   -v tslinks-data:/data \
-  ghcr.io/hardiksethi22/tslinks:0.1.3
+  ghcr.io/hardiksethi22/tslinks:0.2.0
 ```
 
 Or using [docker-compose.yml](docker-compose.yml):
