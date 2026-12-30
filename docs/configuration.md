@@ -26,7 +26,8 @@
 | `TS_CLIENT_SECRET` | `client_secret` | `""` | Tailscale OAuth client secret; when non-empty, enables dynamic namespace creation in `/.admin` |
 | `TS_ADVERTISE_TAGS` | `advertise_tags` | `[]` | Tags advertised by `tsnet` nodes (comma-separated in env, list in YAML) |
 | `TS_CONTROL_URL` | `control_url` | `""` | Optional custom control server URL |
-| `TSLINKS_ADMIN_LOGIN` | `admin_login` | `""` | Admin login (lowercased/trimmed). If unset, the first authenticated non-tagged tailnet user bootstraps admin |
+| `TSLINKS_ADMIN_LOGIN` | `admin_login` | `""` | Admin login (lowercased/trimmed). Required on new installs; existing `admin_login` values persisted in SQLite are preserved. First-visitor bootstrap is disabled |
+| `TSLINKS_EXTRA_HOSTS` | `extra_hosts` | `[]` | Additional allowed `Host` header values (comma-separated in env, list in YAML) beyond namespace slug, MagicDNS FQDN, and tailnet IPs |
 | `TSLINKS_ENABLE_TLS` | `enable_tls` | `false` | Parsed with `strconv.ParseBool`. Enables `ListenTLS(":443")` alongside `:80` (falls back to `:80` if unavailable) |
 | `TSLINKS_HEALTH_INTERVAL` | `health_interval` | `60s` | Go duration (e.g. `60s`, `2m`). `0` disables background probes; negative values error; positive values below `15s` are clamped to `15s` |
 | *(flag only)* | `listen_dev` | `""` | Local dev/preview bind address without `tsnet`; `--listen-dev` overrides this key |
@@ -67,8 +68,10 @@ New bootstrap namespaces default to `read_policy: tailnet` and `edit_policy: own
   - `allowlist`: owner, global admin, and callers matching `allowlist` entries (logins or `tag:...` entries).
 - **`edit_policy`**:
   - `owner_only`: only the namespace owner and global admin can create, edit, import, or delete links.
-  - `shared_tailnet`: any authenticated **non-tagged** tailnet user can edit links.
+  - `shared_tailnet`: any authenticated **non-tagged** same-tailnet user can edit links.
   - `allowlist`: owner, global admin, and callers matching `allowlist` entries (logins or `tag:...` entries).
+
+Cross-tailnet shared nodes are denied under `tailnet` and `shared_tailnet` policies, never receive admin or owner rights, ignore `tag:` allowlist entries, and are permitted only when their login is explicitly listed in an `allowlist` policy.
 
 ## OAuth Setup for Dynamic Namespaces
 
@@ -91,7 +94,7 @@ When `client_secret` is non-empty, `tslinks` marks `can_create_dynamic: true` an
 Each record supports standard `golink` fields plus optional `tslinks` metadata:
 
 ```json
-{"Short":"grafana","Long":"http://100.64.0.10:3000","Created":"2026-01-15T12:00:00Z","LastEdit":"2026-02-01T08:30:00Z","Owner":"alice@example.com","title":"Grafana","description":"Metrics dashboards","tags":["monitoring","homelab"],"mode":"redirect","allow_path_append":true}
+{"Short":"grafana","Long":"http://100.64.0.10:3000","Created":"2026-01-15T12:00:00Z","LastEdit":"2026-02-01T08:30:00Z","Owner":"alice@example.com","title":"Grafana","description":"Metrics dashboards","tags":["monitoring","homelab"],"allow_path_append":true}
 ```
 
 - Invalid rows are skipped and returned in the response's `errors` array without aborting valid rows.

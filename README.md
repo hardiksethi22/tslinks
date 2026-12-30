@@ -87,7 +87,8 @@ Visit `http://homelab/` (or `http://127.0.0.1:8081/` in dev mode) for the keyboa
 - `TSLINKS_NAMESPACES`: comma-separated static bootstrap namespace slugs (RFC-1123 single DNS labels)
 - `TSLINKS_AUTHKEY` / `TS_AUTHKEY`: optional auth key for initial node registration (`TSLINKS_AUTHKEY` wins when both are set)
 - `TS_CLIENT_SECRET` + `TS_ADVERTISE_TAGS`: optional Tailscale OAuth secret & tags for dynamic namespace creation in `/.admin`
-- `TSLINKS_ADMIN_LOGIN`: optional admin login; otherwise the first authenticated non-tagged tailnet user bootstraps admin
+- `TSLINKS_ADMIN_LOGIN`: required on new installs to enable admin actions (an existing `admin_login` stored in SQLite is preserved; first-visitor bootstrap is disabled)
+- `TSLINKS_EXTRA_HOSTS`: comma-separated extra `Host` header values permitted in addition to the namespace slug, MagicDNS FQDN, and tailnet IPs
 - `TSLINKS_ENABLE_TLS`: enable `ListenTLS(":443")` when Tailscale HTTPS is enabled on the tailnet
 - `TSLINKS_HEALTH_INTERVAL`: background health probe interval for namespaces with `show_health_dots` enabled (default `60s`; `0` disables; minimum non-zero `15s`)
 
@@ -95,18 +96,20 @@ See [docs/configuration.md](docs/configuration.md) for YAML keys, CLI flags, OAu
 
 ## Security & Trust Model
 
-- **Server-side `WhoIs` authorization:** Every HTML and `/.api/*` route resolves caller identity via the namespace's `tsnet.Server.LocalClient().WhoIs` and enforces `read_policy` and `edit_policy` server-side (`403` on unauthorized edits/admin actions).
-- **CSRF & CSP hardening:** All mutating endpoints accept only `POST`/`PUT`/`DELETE`, enforce `Sec-Fetch-Site: same-origin` / `X-TSLinks-Request: 1` and `Origin` checks, and ship a strict zero-CDN `Content-Security-Policy`.
-- **Safe redirects & opt-in proxy:** Target URLs are strictly validated as `http://` or `https://` (blocking `javascript:`, `data:`, `vbscript:`, `file:`). Reverse-proxy mode is strictly opt-in per link with hop-by-hop header stripping and a clear subpath compatibility warning.
-- **SSRF-safe health dots:** Opt-in health probes allow Tailscale (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and RFC 1918 LAN homelab targets while blocking loopback (`127.0.0.0/8`, `::1/128`), link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`), unspecified/multicast addresses, and disallowed redirect hops.
+- **Host header validation (`421`):** Every route (including `/.healthz` and `/.static/*`) allows only the namespace slug, its MagicDNS FQDN, its tailnet IPs, `TSLINKS_EXTRA_HOSTS`, and loopback names in `--listen-dev` mode (`TestP0HostHeaderValidation`).
+- **Server-side `WhoIs` authorization:** Routes resolve caller identity via `WhoIs`, disable first-visitor admin bootstrap, deny cross-tailnet shared nodes unless explicitly allowlisted, and enforce `read_policy`/`edit_policy` across all routes and methods (`TestAuthorizationMatrix`, `TestP0NoFirstVisitorAdminBootstrap`, `TestP0DenySharedNodesUnlessAllowlisted`).
+- **CSRF & CSP hardening:** Mutating endpoints enforce `POST`/`PUT`/`DELETE`, `Sec-Fetch-Site: same-origin` / `X-TSLinks-Request: 1`, and `Origin` checks, and ship a strict zero-CDN `Content-Security-Policy` with `frame-ancestors 'none'` (`TestPermissionsAndCSRFEnforcement`).
+- **Redirect-only targets:** Reverse-proxy mode is removed (existing `proxy` rows migrate to `redirect` via `002_remove_proxy_mode.sql`). Target URLs are strictly `http://` or `https://`, and `allow_path_append` rejects `..` traversal (`TestP0RejectProxyModeAPI`, `TestMigration002ConvertsProxyLinksToRedirect`, `TestJoinTargetURLRejectsTraversalAndBadSchemes`).
+- **SSRF-safe, bounded health dots:** Opt-in health probes block loopback, link-local/cloud metadata, unspecified, and multicast IPs, resolve and dial the validated IP directly, bound the cache via LRU eviction (default 1024), and prune deleted links (`TestCheckIPPolicy`, `TestCheckerBlocksSSRFTargets`, `TestCheckerBoundedCacheDeleteAndPrune`, `TestDeleteAndUpdateLinkPruneHealthCache`).
 - **Isolated naming & packaging:** Binary name, CLI root, module path, image slug, and version are centralized in [internal/brand/brand.go](internal/brand/brand.go).
 
-See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and the full trust model.
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and [docs/threat-model.md](docs/threat-model.md) for attackers, assumptions, and non-goals.
 
 ## Documentation & Community
 
 - [Architecture](docs/architecture.md)
 - [Configuration](docs/configuration.md)
+- [Threat Model](docs/threat-model.md)
 - [Deploy on Oracle Cloud (OCI ARM)](docs/deploy-oci.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
