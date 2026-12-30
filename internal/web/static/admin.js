@@ -85,14 +85,25 @@
 
       head.appendChild(titleGroup);
 
+      const actions = document.createElement("div");
+      actions.className = "ns-card-actions";
+
+      const openLink = document.createElement("a");
+      openLink.className = "btn btn-ghost btn-sm";
+      openLink.href = state.current_namespace === ns.slug ? "/" : `http://${ns.slug}/`;
+      openLink.textContent = "Open";
+      actions.appendChild(openLink);
+
       if (item.can_manage) {
         const editBtn = document.createElement("button");
         editBtn.type = "button";
-        editBtn.className = "btn btn-secondary";
+        editBtn.className = "btn btn-secondary btn-sm";
         editBtn.textContent = "Settings";
         editBtn.addEventListener("click", () => openDialog(item));
-        head.appendChild(editBtn);
+        actions.appendChild(editBtn);
       }
+
+      head.appendChild(actions);
 
       card.appendChild(head);
 
@@ -154,7 +165,7 @@
       nsDialogTitle.textContent = `Edit ${ns.slug}`;
       nsEditingSlug.value = ns.slug;
       nsSlugInput.value = ns.slug;
-      nsSlugInput.disabled = true;
+      nsSlugInput.disabled = !state.is_global_admin;
       nsDisplayInput.value = ns.display_name || "";
       nsDescInput.value = ns.description || "";
       nsReadInput.value = ns.read_policy || "tailnet";
@@ -238,8 +249,17 @@
         return;
       }
       nsDialog.close();
+      if (body && body.redirect_url && body.redirect_url.startsWith("http")) {
+        showToast(`Renamed to ${payload.slug} — opening new hostname...`);
+        setTimeout(() => { window.location.assign(body.redirect_url); }, 850);
+        return;
+      }
       await refresh();
-      showToast(editingSlug ? `Updated ${editingSlug}` : `Created ${payload.slug}`);
+      if (editingSlug && payload.slug && payload.slug !== editingSlug) {
+        showToast(`Renamed ${editingSlug} → ${payload.slug}`);
+      } else {
+        showToast(editingSlug ? `Updated ${editingSlug}` : `Created ${payload.slug}`);
+      }
     });
   }
 

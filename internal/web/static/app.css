@@ -176,6 +176,58 @@ kbd {
   text-overflow: ellipsis;
 }
 
+.ns-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ns-switch-link {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ns-switch-link:hover {
+    color: var(--ink);
+  }
+}
+
+.ns-switch-link:active {
+  transform: scale(0.97);
+}
+
+.ns-switch-link.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.ns-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
 .dev-pill {
   color: var(--warn);
   border-color: var(--warn-border);

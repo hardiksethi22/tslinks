@@ -12,6 +12,8 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +41,7 @@ type Deps struct {
 	Manager          tsnetmgr.NamespaceManager
 	Resolver         auth.Resolver
 	Health           *health.Checker
+	DataDir          string
 	CanCreateDynamic bool
 	DevMode          bool
 }
@@ -174,8 +177,16 @@ func checkCSRF(r *http.Request) error {
 	return fmt.Errorf("missing %s header", csrfHeaderName)
 }
 
+type namespaceSwitchItem struct {
+	Slug        string `json:"slug"`
+	DisplayName string `json:"display_name"`
+	URL         string `json:"url"`
+	Active      bool   `json:"active"`
+}
+
 type dashboardBootstrap struct {
 	Namespace      store.Namespace          `json:"namespace"`
+	Namespaces     []namespaceSwitchItem    `json:"namespaces,omitempty"`
 	Caller         auth.Identity            `json:"caller"`
 	CanEdit        bool                     `json:"can_edit"`
 	CanAdmin       bool                     `json:"can_admin"`
@@ -221,9 +232,11 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		healthMap = h.deps.Health.Snapshot(urls)
 	}
 	canAdmin := h.canViewAdmin(r.Context(), caller)
+	switcher := h.readableNamespaceLinks(r.Context(), r, caller, ns.Slug)
 
 	boot := dashboardBootstrap{
 		Namespace:      ns,
+		Namespaces:     switcher,
 		Caller:         caller,
 		CanEdit:        auth.CanEdit(ns, caller),
 		CanAdmin:       canAdmin,
@@ -241,6 +254,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 
 	data := struct {
 		Namespace     store.Namespace
+		Namespaces    []namespaceSwitchItem
 		Caller        auth.Identity
 		CanEdit       bool
 		CanAdmin      bool
@@ -249,6 +263,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		BootstrapJSON template.JS
 	}{
 		Namespace:     ns,
+		Namespaces:    switcher,
 		Caller:        caller,
 		CanEdit:       boot.CanEdit,
 		CanAdmin:      canAdmin,
@@ -257,6 +272,42 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		BootstrapJSON: template.JS(bootJSON),
 	}
 	h.renderTemplate(w, http.StatusOK, "dashboard.html", data)
+}
+
+func (h *Handler) namespaceBaseURL(r *http.Request, nsSlug string) string {
+	scheme := "http"
+	if r != nil && r.TLS != nil {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s/", scheme, nsSlug)
+}
+
+func (h *Handler) readableNamespaceLinks(ctx context.Context, r *http.Request, caller auth.Identity, activeSlug string) []namespaceSwitchItem {
+	all, err := h.deps.Store.ListNamespaces(ctx)
+	if err != nil {
+		return nil
+	}
+	items := make([]namespaceSwitchItem, 0, len(all))
+	for _, item := range all {
+		if !auth.CanRead(item, caller) {
+			continue
+		}
+		target := h.namespaceBaseURL(r, item.Slug)
+		if h.deps.DevMode {
+			if item.Slug == activeSlug {
+				target = "/"
+			} else {
+				target = "/.admin"
+			}
+		}
+		items = append(items, namespaceSwitchItem{
+			Slug:        item.Slug,
+			DisplayName: item.DisplayName,
+			URL:         target,
+			Active:      item.Slug == activeSlug,
+		})
+	}
+	return items
 }
 
 type adminNamespaceItem struct {
@@ -699,8 +750,37 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		targetSlug := cleanSlug
+		renamed := false
+		if trimmed := strings.TrimSpace(req.Slug); trimmed != "" {
+			nextSlug, err := slug.ValidateNamespace(trimmed)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if nextSlug != cleanSlug {
+				if !auth.CanManageGlobalNamespaces(caller) {
+					writeJSONError(w, http.StatusForbidden, "admin permission required to rename a namespace")
+					return
+				}
+				targetSlug = nextSlug
+				renamed = true
+			}
+		}
+
+		if renamed {
+			renamedNS, err := h.deps.Store.RenameNamespace(r.Context(), cleanSlug, targetSlug)
+			if err != nil {
+				writeStoreError(w, err)
+				return
+			}
+			ns = renamedNS
+		}
+
 		if req.DisplayName != "" {
 			ns.DisplayName = req.DisplayName
+		} else if renamed && ns.DisplayName == cleanSlug {
+			ns.DisplayName = targetSlug
 		}
 		ns.Description = req.Description
 		if req.ReadPolicy != "" {
@@ -722,15 +802,54 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			writeStoreError(w, err)
 			return
 		}
-		var st tsnetmgr.Status
-		if h.deps.Manager != nil {
-			st = h.deps.Manager.Status(updated.Slug)
+
+		resp := struct {
+			adminNamespaceItem
+			RenamedFrom string `json:"renamed_from,omitempty"`
+			RedirectURL string `json:"redirect_url,omitempty"`
+		}{
+			adminNamespaceItem: adminNamespaceItem{
+				Namespace: updated,
+				CanManage: true,
+			},
 		}
-		writeJSON(w, http.StatusOK, adminNamespaceItem{
-			Namespace: updated,
-			Status:    st,
-			CanManage: true,
-		})
+
+		restart := func() {
+			if h.deps.Manager != nil {
+				_ = h.deps.Manager.StopNamespace(cleanSlug)
+			}
+			if h.deps.DataDir != "" {
+				oldDir := filepath.Join(h.deps.DataDir, "tsnet", cleanSlug)
+				newDir := filepath.Join(h.deps.DataDir, "tsnet", targetSlug)
+				if _, statErr := os.Stat(oldDir); statErr == nil {
+					if _, dstErr := os.Stat(newDir); os.IsNotExist(dstErr) {
+						_ = os.Rename(oldDir, newDir)
+					}
+				}
+			}
+			if h.deps.Manager != nil {
+				_ = h.deps.Manager.StartNamespace(context.Background(), targetSlug)
+			}
+		}
+
+		if renamed {
+			resp.RenamedFrom = cleanSlug
+			if !h.deps.DevMode && cleanSlug == h.nsSlug {
+				resp.RedirectURL = h.namespaceBaseURL(r, targetSlug) + ".admin"
+				// Delay restart briefly so this HTTP response flushes before closing the listener.
+				go func() {
+					time.Sleep(250 * time.Millisecond)
+					restart()
+				}()
+			} else {
+				restart()
+			}
+		}
+
+		if h.deps.Manager != nil {
+			resp.Status = h.deps.Manager.Status(updated.Slug)
+		}
+		writeJSON(w, http.StatusOK, resp)
 
 	case http.MethodDelete:
 		if !auth.CanManageGlobalNamespaces(caller) {

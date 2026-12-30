@@ -219,6 +219,40 @@ func (s *Store) UpdateNamespace(ctx context.Context, ns Namespace) (Namespace, e
 	return s.GetNamespaceBySlug(ctx, ns.Slug)
 }
 
+// RenameNamespace changes a namespace's slug while preserving its numeric ID and all attached links.
+func (s *Store) RenameNamespace(ctx context.Context, oldSlug, newSlug string) (Namespace, error) {
+	cleanOld, err := slug.ValidateNamespace(oldSlug)
+	if err != nil {
+		return Namespace{}, fmt.Errorf("current namespace: %w", err)
+	}
+	cleanNew, err := slug.ValidateNamespace(newSlug)
+	if err != nil {
+		return Namespace{}, fmt.Errorf("new namespace: %w", err)
+	}
+	if cleanOld == cleanNew {
+		return s.GetNamespaceBySlug(ctx, cleanOld)
+	}
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE namespaces
+		SET slug = ?, updated_at = ?
+		WHERE slug = ?
+	`, cleanNew, nowRFC3339(), cleanOld)
+	if err != nil {
+		if isUniqueConstraintErr(err) {
+			return Namespace{}, fmt.Errorf("%w: namespace %q already exists", ErrConflict, cleanNew)
+		}
+		return Namespace{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Namespace{}, err
+	}
+	if n == 0 {
+		return Namespace{}, ErrNotFound
+	}
+	return s.GetNamespaceBySlug(ctx, cleanNew)
+}
+
 // DeleteNamespace deletes a namespace (and cascades to all its links).
 func (s *Store) DeleteNamespace(ctx context.Context, rawSlug string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM namespaces WHERE slug = ?`, rawSlug)

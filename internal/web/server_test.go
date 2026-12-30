@@ -290,3 +290,68 @@ func TestPathAppendUnknownSlugAndProxyMode(t *testing.T) {
 		t.Fatalf("viewer unknown slug should render plain 404: code=%d", rr404.Code)
 	}
 }
+
+func TestNamespaceSwitcherAndRenameAPI(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ns1, err := st.CreateNamespace(ctx, store.Namespace{
+		Slug:        "homelab",
+		DisplayName: "Homelab",
+		OwnerLogin:  "alice@example.com",
+		ReadPolicy:  store.ReadPolicyTailnet,
+		EditPolicy:  store.EditPolicyOwnerOnly,
+	})
+	if err != nil {
+		t.Fatalf("CreateNamespace homelab: %v", err)
+	}
+	if _, err := st.CreateNamespace(ctx, store.Namespace{
+		Slug:        "personal",
+		DisplayName: "Personal",
+		OwnerLogin:  "alice@example.com",
+		ReadPolicy:  store.ReadPolicyTailnet,
+		EditPolicy:  store.EditPolicyOwnerOnly,
+	}); err != nil {
+		t.Fatalf("CreateNamespace personal: %v", err)
+	}
+	if _, err := st.CreateLink(ctx, store.Link{NamespaceID: ns1.ID, ShortPath: "dns", TargetURL: "http://100.64.0.2:8083"}); err != nil {
+		t.Fatalf("CreateLink: %v", err)
+	}
+
+	admin := auth.Identity{Login: "alice@example.com", IsAdmin: true}
+	hAdmin := NewHandler("homelab", Deps{Store: st, Resolver: auth.StaticResolver{Identity: admin}})
+
+	// Dashboard shows one-click namespace switcher when >1 readable namespace exists.
+	rrDash := httptest.NewRecorder()
+	hAdmin.ServeHTTP(rrDash, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rrDash.Code != http.StatusOK || !strings.Contains(rrDash.Body.String(), `ns-switcher`) || !strings.Contains(rrDash.Body.String(), `http://personal/`) {
+		t.Fatalf("expected namespace switcher in dashboard HTML: code=%d", rrDash.Code)
+	}
+
+	// Non-admin owner cannot rename namespace slug.
+	ownerOnly := auth.Identity{Login: "alice@example.com", IsAdmin: false}
+	hOwner := NewHandler("homelab", Deps{Store: st, Resolver: auth.StaticResolver{Identity: ownerOnly}})
+	reqDeny := httptest.NewRequest(http.MethodPut, "/.api/namespaces/homelab", strings.NewReader(`{"slug":"lab"}`))
+	reqDeny.Header.Set(csrfHeaderName, "1")
+	rrDeny := httptest.NewRecorder()
+	hOwner.ServeHTTP(rrDeny, reqDeny)
+	if rrDeny.Code != http.StatusForbidden {
+		t.Fatalf("non-admin rename = %d, want 403", rrDeny.Code)
+	}
+
+	// Admin rename succeeds, preserves links, and returns redirect_url for active namespace.
+	reqRename := httptest.NewRequest(http.MethodPut, "/.api/namespaces/homelab", strings.NewReader(`{"slug":"lab","display_name":"Lab"}`))
+	reqRename.Header.Set(csrfHeaderName, "1")
+	rrRename := httptest.NewRecorder()
+	hAdmin.ServeHTTP(rrRename, reqRename)
+	if rrRename.Code != http.StatusOK || !strings.Contains(rrRename.Body.String(), `"slug":"lab"`) || !strings.Contains(rrRename.Body.String(), `"redirect_url":"http://lab/.admin"`) {
+		t.Fatalf("admin rename = (%d, %s)", rrRename.Code, rrRename.Body.String())
+	}
+	links, err := st.ListLinks(ctx, ns1.ID)
+	if err != nil || len(links) != 1 || links[0].ShortPath != "dns" {
+		t.Fatalf("links after rename = (%+v, %v), want dns preserved", links, err)
+	}
+}

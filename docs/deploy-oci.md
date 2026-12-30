@@ -17,7 +17,7 @@ sudo chown 65532:65532 ~/tslinks-stack/data
 cat > ~/tslinks-stack/docker-compose.yml <<'EOF'
 services:
   tslinks:
-    image: ghcr.io/hardiksethi22/tslinks:0.1.1
+    image: ghcr.io/hardiksethi22/tslinks:0.1.2
     container_name: tslinks
     restart: unless-stopped
     read_only: true

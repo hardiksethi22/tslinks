@@ -17,7 +17,15 @@
           </svg>
           <span class="brand-name">tslinks</span>
         </a>
+        {{if gt (len .Namespaces) 1}}
+        <nav class="ns-switcher" aria-label="Switch namespace">
+          {{range .Namespaces}}
+          <a class="ns-switch-link{{if .Active}} active{{end}}" href="{{.URL}}"{{if .Active}} aria-current="page"{{end}} title="{{.DisplayName}}">{{.Slug}}</a>
+          {{end}}
+        </nav>
+        {{else}}
         <span class="ns-pill" title="{{.Namespace.DisplayName}}">{{.Namespace.Slug}}</span>
+        {{end}}
         {{if .DevMode}}<span class="dev-pill">dev</span>{{end}}
       </div>
 

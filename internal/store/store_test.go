@@ -122,3 +122,38 @@ func TestStoreWALMigrationsAndCRUD(t *testing.T) {
 		t.Fatalf("SetSettingIfUnset second = (%q, %v), want first@example.com", v2, err)
 	}
 }
+
+func TestRenameNamespacePreservesLinks(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+
+	ns, err := s.CreateNamespace(ctx, Namespace{Slug: "homelab", DisplayName: "Homelab", OwnerLogin: "alice@example.com"})
+	if err != nil {
+		t.Fatalf("CreateNamespace homelab: %v", err)
+	}
+	if _, err := s.CreateNamespace(ctx, Namespace{Slug: "personal", DisplayName: "Personal", OwnerLogin: "alice@example.com"}); err != nil {
+		t.Fatalf("CreateNamespace personal: %v", err)
+	}
+	if _, err := s.CreateLink(ctx, Link{NamespaceID: ns.ID, ShortPath: "photos", TargetURL: "http://100.64.0.20:2283"}); err != nil {
+		t.Fatalf("CreateLink: %v", err)
+	}
+
+	if _, err := s.RenameNamespace(ctx, "homelab", "personal"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("duplicate rename err = %v, want ErrConflict", err)
+	}
+	if _, err := s.RenameNamespace(ctx, "homelab", "admin"); err == nil {
+		t.Fatal("expected reserved slug rename to fail")
+	}
+
+	renamed, err := s.RenameNamespace(ctx, "homelab", "lab")
+	if err != nil {
+		t.Fatalf("RenameNamespace: %v", err)
+	}
+	if renamed.ID != ns.ID || renamed.Slug != "lab" {
+		t.Fatalf("renamed = %+v, want id=%d slug=lab", renamed, ns.ID)
+	}
+	links, err := s.ListLinks(ctx, renamed.ID)
+	if err != nil || len(links) != 1 || links[0].ShortPath != "photos" {
+		t.Fatalf("links after rename = (%+v, %v), want photos preserved", links, err)
+	}
+}
