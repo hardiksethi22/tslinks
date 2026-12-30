@@ -145,6 +145,11 @@ func main() {
 	}
 
 	var mgr *tsnetmgr.Registry
+	if adminLogin, err := auth.ResolveAdminLogin(context.Background(), cfg.AdminLogin, st); err != nil {
+		logger.Printf("WARNING: could not read stored admin login: %v", err)
+	} else if adminLogin == "" {
+		logger.Printf("WARNING: %s", auth.NoAdminSetupMessage)
+	}
 	factory := tsnetmgr.NewTSNetFactory(tsnetmgr.TSNetConfig{
 		DataDir:       cfg.DataDir,
 		AuthKey:       cfg.AuthKey,
@@ -158,6 +163,7 @@ func main() {
 				WhoIs:           auth.WhoIsFunc(whois),
 				ConfiguredAdmin: cfg.AdminLogin,
 				Settings:        st,
+				Logger:          logger,
 			}
 			h := web.NewHandler(nsSlug, web.Deps{
 				Store:            st,

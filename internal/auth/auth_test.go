@@ -14,16 +14,14 @@ type memSettings struct {
 	data map[string]string
 }
 
-func (m *memSettings) SetSettingIfUnset(_ context.Context, key, value string) (string, error) {
-	if existing, ok := m.data[key]; ok {
-		return existing, nil
+func (m *memSettings) GetSetting(_ context.Context, key string) (string, error) {
+	if val, ok := m.data[key]; ok {
+		return val, nil
 	}
-	m.data[key] = value
-	return value, nil
+	return "", store.ErrNotFound
 }
 
-func TestTailscaleResolverAdminBootstrapAndTagged(t *testing.T) {
-	settings := &memSettings{data: map[string]string{}}
+func TestTailscaleResolverAdminAndTagged(t *testing.T) {
 	mkResp := func(login, display string, tags []string) *apitype.WhoIsResponse {
 		return &apitype.WhoIsResponse{
 			UserProfile: &tailcfg.UserProfile{
@@ -37,10 +35,12 @@ func TestTailscaleResolverAdminBootstrapAndTagged(t *testing.T) {
 		}
 	}
 
+	emptySettings := &memSettings{data: map[string]string{}}
+
 	// Tagged node connects first — must NOT become admin.
 	rTagged := &TailscaleResolver{
 		WhoIs:    func(context.Context, string) (*apitype.WhoIsResponse, error) { return mkResp("tagged-devices", "CI", []string{"tag:ci"}), nil },
-		Settings: settings,
+		Settings: emptySettings,
 	}
 	id, err := rTagged.Resolve(httptest.NewRequest("GET", "/", nil))
 	if err != nil {
@@ -50,20 +50,34 @@ func TestTailscaleResolverAdminBootstrapAndTagged(t *testing.T) {
 		t.Fatalf("tagged caller should not be admin: %+v", id)
 	}
 
-	// First real non-tagged user becomes bootstrapped admin.
+	// Fresh install without TSLINKS_ADMIN_LOGIN — first user does NOT become admin.
+	rFreshAlice := &TailscaleResolver{
+		WhoIs:    func(context.Context, string) (*apitype.WhoIsResponse, error) { return mkResp("Alice@Example.com", "Alice", nil), nil },
+		Settings: emptySettings,
+	}
+	id, err = rFreshAlice.Resolve(httptest.NewRequest("GET", "/", nil))
+	if err != nil || id.IsAdmin || id.Login != "alice@example.com" {
+		t.Fatalf("alice must not bootstrap as admin on fresh install: id=%+v err=%v", id, err)
+	}
+	if emptySettings.data[adminSettingKey] != "" {
+		t.Fatalf("settings should remain unset on fresh install, got %q", emptySettings.data[adminSettingKey])
+	}
+
+	// Existing admin already persisted in DB is preserved.
+	existingSettings := &memSettings{data: map[string]string{adminSettingKey: "alice@example.com"}}
 	rAlice := &TailscaleResolver{
 		WhoIs:    func(context.Context, string) (*apitype.WhoIsResponse, error) { return mkResp("Alice@Example.com", "Alice", nil), nil },
-		Settings: settings,
+		Settings: existingSettings,
 	}
 	id, err = rAlice.Resolve(httptest.NewRequest("GET", "/", nil))
 	if err != nil || !id.IsAdmin || id.Login != "alice@example.com" {
-		t.Fatalf("alice should bootstrap as admin: id=%+v err=%v", id, err)
+		t.Fatalf("existing DB admin alice should remain admin: id=%+v err=%v", id, err)
 	}
 
 	// Second user is NOT admin.
 	rBob := &TailscaleResolver{
 		WhoIs:    func(context.Context, string) (*apitype.WhoIsResponse, error) { return mkResp("bob@example.com", "Bob", nil), nil },
-		Settings: settings,
+		Settings: existingSettings,
 	}
 	id, err = rBob.Resolve(httptest.NewRequest("GET", "/", nil))
 	if err != nil || id.IsAdmin {
@@ -74,7 +88,7 @@ func TestTailscaleResolverAdminBootstrapAndTagged(t *testing.T) {
 	rOverride := &TailscaleResolver{
 		WhoIs:           func(context.Context, string) (*apitype.WhoIsResponse, error) { return mkResp("bob@example.com", "Bob", nil), nil },
 		ConfiguredAdmin: "bob@example.com",
-		Settings:        settings,
+		Settings:        existingSettings,
 	}
 	id, err = rOverride.Resolve(httptest.NewRequest("GET", "/", nil))
 	if err != nil || !id.IsAdmin {

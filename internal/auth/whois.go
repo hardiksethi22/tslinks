@@ -5,9 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
+	"sync"
 
+	"github.com/hardiksethi22/tslinks/internal/store"
 	"tailscale.com/client/tailscale/apitype"
 )
 
@@ -32,18 +35,23 @@ type Resolver interface {
 	Resolve(r *http.Request) (Identity, error)
 }
 
-// AdminBootstrap persists and reads the bootstrapped admin login on fresh installs.
-type AdminBootstrap interface {
-	SetSettingIfUnset(ctx context.Context, key, value string) (string, error)
+// AdminSettings reads the persisted admin login from an existing installation.
+type AdminSettings interface {
+	GetSetting(ctx context.Context, key string) (string, error)
 }
 
 const adminSettingKey = "admin_login"
 
-// TailscaleResolver resolves identities using Tailscale WhoIs and bootstraps the admin login.
+// NoAdminSetupMessage describes how to configure an admin when none is set.
+const NoAdminSetupMessage = "no admin configured: first-visitor admin bootstrap is disabled; set TSLINKS_ADMIN_LOGIN=<tailscale-login> and restart to enable admin actions (admin actions are denied until then)"
+
+// TailscaleResolver resolves identities using Tailscale WhoIs and checks configured or stored admin access.
 type TailscaleResolver struct {
 	WhoIs           WhoIsFunc
 	ConfiguredAdmin string
-	Settings        AdminBootstrap
+	Settings        AdminSettings
+	Logger          *log.Logger
+	noAdminOnce     sync.Once
 }
 
 // Resolve calls WhoIs for r.RemoteAddr and computes whether the caller is admin.
@@ -82,23 +90,40 @@ func (tr *TailscaleResolver) Resolve(r *http.Request) (Identity, error) {
 		Tagged:      tagged,
 	}
 
-	adminLogin, err := ResolveAdminLogin(r.Context(), tr.ConfiguredAdmin, tr.Settings, id)
+	adminLogin, err := ResolveAdminLogin(r.Context(), tr.ConfiguredAdmin, tr.Settings)
+	if err == nil && adminLogin == "" {
+		tr.noAdminOnce.Do(func() {
+			logger := tr.Logger
+			if logger == nil {
+				logger = log.Default()
+			}
+			logger.Printf("WARNING: %s", NoAdminSetupMessage)
+		})
+	}
 	if err == nil && adminLogin != "" && !id.Tagged && id.Login != "" {
 		id.IsAdmin = strings.EqualFold(id.Login, adminLogin)
 	}
 	return id, nil
 }
 
-// ResolveAdminLogin returns the configured admin login when set, or bootstraps
-// the first authenticated non-tagged tailnet user into settings.
-func ResolveAdminLogin(ctx context.Context, configured string, settings AdminBootstrap, id Identity) (string, error) {
+// ResolveAdminLogin returns the configured admin login when set, or preserves an
+// admin_login already stored in settings from an earlier install. It never
+// grants admin access to the first visitor on a fresh install.
+func ResolveAdminLogin(ctx context.Context, configured string, settings AdminSettings) (string, error) {
 	if clean := strings.ToLower(strings.TrimSpace(configured)); clean != "" {
 		return clean, nil
 	}
-	if settings == nil || id.Tagged || id.Login == "" {
+	if settings == nil {
 		return "", nil
 	}
-	return settings.SetSettingIfUnset(ctx, adminSettingKey, strings.ToLower(id.Login))
+	val, err := settings.GetSetting(ctx, adminSettingKey)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(strings.TrimSpace(val)), nil
 }
 
 // StaticResolver returns a fixed Identity (used only in --listen-dev mode and tests).
