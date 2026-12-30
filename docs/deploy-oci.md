@@ -56,7 +56,16 @@ Open each `https://login.tailscale.com/a/...` URL in your regular browser to joi
 ## 4. Back up & upgrade
 
 ```bash
-# Back up SQLite + tsnet identities:
+# Consistent online SQLite snapshot (safe while tslinks is running in WAL mode):
+docker exec tslinks /tslinks backup --db /data/tslinks.db --out /data/tslinks-backup.db
+
+# Restore offline (stop tslinks first; rejects corrupt backups before touching tslinks.db):
+docker compose -f ~/tslinks-stack/docker-compose.yml stop tslinks
+docker run --rm -v ~/tslinks-stack/data:/data ghcr.io/hardiksethi22/tslinks:0.2.0 \
+  restore --from /data/tslinks-backup.db --db /data/tslinks.db
+docker compose -f ~/tslinks-stack/docker-compose.yml start tslinks
+
+# Full backup including tsnet node identities (DB-only restore forces namespaces to re-register):
 sudo tar -czf tslinks-backup-$(date +%F).tar.gz -C ~/tslinks-stack data
 
 # Upgrade image:
