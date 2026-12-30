@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -66,4 +67,29 @@ func TestDeleteAndUpdateLinkPruneHealthCache(t *testing.T) {
 	if _, ok := checker.Get("http://127.0.0.1:9002"); !ok {
 		t.Fatal("active link URL was unexpectedly pruned from health cache")
 	}
+
+	// Updating a link's URL prunes the superseded target URL from the health cache.
+	updateReq := httptest.NewRequest(
+		http.MethodPut,
+		fmt.Sprintf("http://homelab/.api/links/%d", l2ID(t, ctx, st, ns.ID)),
+		bytes.NewBufferString(`{"short_path":"two","target_url":"http://127.0.0.1:9003"}`),
+	)
+	updateReq.Header.Set(csrfHeaderName, "1")
+	updateRR := httptest.NewRecorder()
+	h.ServeHTTP(updateRR, updateReq)
+	if updateRR.Code != http.StatusOK {
+		t.Fatalf("PUT link = %d (%s)", updateRR.Code, updateRR.Body.String())
+	}
+	if _, ok := checker.Get("http://127.0.0.1:9002"); ok {
+		t.Fatal("superseded target URL stayed in health cache after PUT update")
+	}
+}
+
+func l2ID(t *testing.T, ctx context.Context, st *store.Store, nsID int64) int64 {
+	t.Helper()
+	l, err := st.GetLinkByPath(ctx, nsID, "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l.ID
 }
