@@ -12,6 +12,7 @@ import (
 
 	"github.com/hardiksethi22/tslinks/internal/store"
 	"tailscale.com/client/tailscale/apitype"
+	"tailscale.com/tailcfg"
 )
 
 // ErrUnauthenticated is returned when caller identity cannot be established.
@@ -24,6 +25,7 @@ type Identity struct {
 	NodeName    string   `json:"node_name"`
 	Tags        []string `json:"tags,omitempty"`
 	Tagged      bool     `json:"tagged"`
+	Shared      bool     `json:"shared,omitempty"`
 	IsAdmin     bool     `json:"is_admin"`
 }
 
@@ -47,11 +49,12 @@ const NoAdminSetupMessage = "no admin configured: first-visitor admin bootstrap 
 
 // TailscaleResolver resolves identities using Tailscale WhoIs and checks configured or stored admin access.
 type TailscaleResolver struct {
-	WhoIs           WhoIsFunc
-	ConfiguredAdmin string
-	Settings        AdminSettings
-	Logger          *log.Logger
-	noAdminOnce     sync.Once
+	WhoIs              WhoIsFunc
+	ConfiguredAdmin    string
+	Settings           AdminSettings
+	LocalTailnetSuffix func() string
+	Logger             *log.Logger
+	noAdminOnce        sync.Once
 }
 
 // Resolve calls WhoIs for r.RemoteAddr and computes whether the caller is admin.
@@ -82,12 +85,19 @@ func (tr *TailscaleResolver) Resolve(r *http.Request) (Identity, error) {
 		displayName = login
 	}
 
+	var localSuffix string
+	if tr.LocalTailnetSuffix != nil {
+		localSuffix = tr.LocalTailnetSuffix()
+	}
+	shared := isSharedNode(resp.Node, localSuffix)
+
 	id := Identity{
 		Login:       login,
 		DisplayName: displayName,
 		NodeName:    nodeName,
 		Tags:        tags,
 		Tagged:      tagged,
+		Shared:      shared,
 	}
 
 	adminLogin, err := ResolveAdminLogin(r.Context(), tr.ConfiguredAdmin, tr.Settings)
@@ -100,10 +110,30 @@ func (tr *TailscaleResolver) Resolve(r *http.Request) (Identity, error) {
 			logger.Printf("WARNING: %s", NoAdminSetupMessage)
 		})
 	}
-	if err == nil && adminLogin != "" && !id.Tagged && id.Login != "" {
+	if err == nil && adminLogin != "" && !id.Tagged && !id.Shared && id.Login != "" {
 		id.IsAdmin = strings.EqualFold(id.Login, adminLogin)
 	}
 	return id, nil
+}
+
+// isSharedNode reports whether a WhoIs node represents a cross-tailnet shared node
+// based on Tailscale's Hostinfo.ShareeNode, Node.Sharer, or a foreign MagicDNS suffix.
+func isSharedNode(node *tailcfg.Node, localSuffix string) bool {
+	if node == nil {
+		return false
+	}
+	if node.Hostinfo.Valid() && node.Hostinfo.ShareeNode() {
+		return true
+	}
+	if node.Sharer != 0 {
+		return true
+	}
+	suffix := strings.Trim(strings.ToLower(strings.TrimSpace(localSuffix)), ".")
+	nodeName := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(node.Name)), ".")
+	if suffix != "" && nodeName != "" && !strings.HasSuffix(nodeName, "."+suffix) {
+		return true
+	}
+	return false
 }
 
 // ResolveAdminLogin returns the configured admin login when set, or preserves an

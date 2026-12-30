@@ -163,7 +163,13 @@ func main() {
 				WhoIs:           auth.WhoIsFunc(whois),
 				ConfiguredAdmin: cfg.AdminLogin,
 				Settings:        st,
-				Logger:          logger,
+				LocalTailnetSuffix: func() string {
+					if mgr == nil {
+						return ""
+					}
+					return mgr.Status(nsSlug).MagicDNSSuffix
+				},
+				Logger: logger,
 			}
 			h := web.NewHandler(nsSlug, web.Deps{
 				Store:            st,

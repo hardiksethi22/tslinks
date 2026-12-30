@@ -7,9 +7,13 @@ import (
 )
 
 // CanRead enforces namespace read_policy for caller.
+// Cross-tailnet shared callers are denied unless explicitly listed in an allowlist policy.
 func CanRead(ns store.Namespace, caller Identity) bool {
 	if caller.Login == "" && !caller.Tagged {
 		return false
+	}
+	if caller.Shared {
+		return ns.ReadPolicy == store.ReadPolicyAllowlist && inAllowlist(ns.Allowlist, caller)
 	}
 	if caller.IsAdmin {
 		return true
@@ -30,9 +34,13 @@ func CanRead(ns store.Namespace, caller Identity) bool {
 }
 
 // CanEdit enforces namespace edit_policy for caller.
+// Cross-tailnet shared callers are denied unless explicitly listed in an allowlist policy.
 func CanEdit(ns store.Namespace, caller Identity) bool {
 	if caller.Login == "" && !caller.Tagged {
 		return false
+	}
+	if caller.Shared {
+		return ns.EditPolicy == store.EditPolicyAllowlist && inAllowlist(ns.Allowlist, caller)
 	}
 	if caller.IsAdmin {
 		return true
@@ -54,6 +62,9 @@ func CanEdit(ns store.Namespace, caller Identity) bool {
 
 // CanManageNamespace reports whether caller may edit namespace metadata or policies.
 func CanManageNamespace(ns store.Namespace, caller Identity) bool {
+	if caller.Shared {
+		return false
+	}
 	if caller.IsAdmin {
 		return true
 	}
@@ -62,6 +73,9 @@ func CanManageNamespace(ns store.Namespace, caller Identity) bool {
 
 // CanManageGlobalNamespaces reports whether caller may create or delete namespaces.
 func CanManageGlobalNamespaces(caller Identity) bool {
+	if caller.Shared {
+		return false
+	}
 	return caller.IsAdmin
 }
 
@@ -72,6 +86,9 @@ func inAllowlist(entries []string, caller Identity) bool {
 			continue
 		}
 		if strings.HasPrefix(entry, "tag:") {
+			if caller.Shared {
+				continue
+			}
 			for _, t := range caller.Tags {
 				if strings.EqualFold(t, entry) {
 					return true
