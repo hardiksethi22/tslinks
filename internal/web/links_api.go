@@ -75,7 +75,7 @@ func (h *Handler) handleAPILinks(w http.ResponseWriter, r *http.Request, caller 
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		created, err := h.deps.Store.CreateLink(r.Context(), store.Link{
+		created, err := h.deps.Store.CreateLinkWithAudit(r.Context(), store.Link{
 			NamespaceID:     ns.ID,
 			ShortPath:       req.ShortPath,
 			TargetURL:       req.TargetURL,
@@ -85,7 +85,7 @@ func (h *Handler) handleAPILinks(w http.ResponseWriter, r *http.Request, caller 
 			AllowPathAppend: req.AllowPathAppend,
 			CreatedBy:       caller.Login,
 			UpdatedBy:       caller.Login,
-		})
+		}, ns.Slug, caller.Login)
 		if err != nil {
 			h.writeStoreError(w, err)
 			return
@@ -119,7 +119,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		updated, err := h.deps.Store.UpdateLink(r.Context(), store.Link{
+		updated, err := h.deps.Store.UpdateLinkWithAudit(r.Context(), store.Link{
 			ID:              id,
 			NamespaceID:     ns.ID,
 			ShortPath:       req.ShortPath,
@@ -129,7 +129,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			Tags:            req.Tags,
 			AllowPathAppend: req.AllowPathAppend,
 			UpdatedBy:       caller.Login,
-		})
+		}, ns.Slug, caller.Login)
 		if err != nil {
 			h.writeStoreError(w, err)
 			return
@@ -142,7 +142,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			writeJSONError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if err := h.deps.Store.DeleteLink(r.Context(), ns.ID, id); err != nil {
+		if err := h.deps.Store.DeleteLinkWithAudit(r.Context(), ns.ID, id, ns.Slug, caller.Login); err != nil {
 			h.writeStoreError(w, err)
 			return
 		}

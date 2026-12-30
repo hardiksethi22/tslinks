@@ -53,7 +53,7 @@ func (h *Handler) handleAPINamespaces(w http.ResponseWriter, r *http.Request, ca
 		if req.OwnerLogin == "" {
 			req.OwnerLogin = caller.Login
 		}
-		created, err := h.deps.Store.CreateNamespace(r.Context(), store.Namespace{
+		created, err := h.deps.Store.CreateNamespaceWithAudit(r.Context(), store.Namespace{
 			Slug:           req.Slug,
 			DisplayName:    req.DisplayName,
 			Description:    req.Description,
@@ -62,7 +62,7 @@ func (h *Handler) handleAPINamespaces(w http.ResponseWriter, r *http.Request, ca
 			EditPolicy:     req.EditPolicy,
 			Allowlist:      req.Allowlist,
 			ShowHealthDots: req.ShowHealthDots,
-		})
+		}, caller.Login)
 		if err != nil {
 			h.writeStoreError(w, err)
 			return
@@ -160,23 +160,9 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			return
 		}
 
-		if renamed {
-			renamedNS, err := h.deps.Store.RenameNamespace(r.Context(), cleanSlug, targetSlug)
-			if err != nil {
-				h.writeStoreError(w, err)
-				return
-			}
-			nextNS.ID = renamedNS.ID
-			nextNS.Slug = renamedNS.Slug
-		}
-
-		updated, err := h.deps.Store.UpdateNamespace(r.Context(), nextNS)
+		nextNS.Slug = targetSlug
+		updated, err := h.deps.Store.SaveNamespaceWithAudit(r.Context(), cleanSlug, nextNS, caller.Login)
 		if err != nil {
-			if renamed {
-				if _, rbErr := h.deps.Store.RenameNamespace(context.Background(), targetSlug, cleanSlug); rbErr != nil {
-					h.logger().Printf("rollback namespace rename %q -> %q failed: %v", targetSlug, cleanSlug, rbErr)
-				}
-			}
 			h.writeStoreError(w, err)
 			return
 		}
@@ -241,7 +227,7 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 				h.logger().Printf("stop namespace %q before delete failed: %v", cleanSlug, err)
 			}
 		}
-		if err := h.deps.Store.DeleteNamespace(r.Context(), cleanSlug); err != nil {
+		if err := h.deps.Store.DeleteNamespaceWithAudit(r.Context(), cleanSlug, caller.Login); err != nil {
 			h.writeStoreError(w, err)
 			return
 		}

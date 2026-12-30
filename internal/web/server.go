@@ -108,6 +108,8 @@ func classifyRoute(path string) string {
 		return "static"
 	case path == "/.api/metrics":
 		return "api_metrics"
+	case path == "/.api/audit":
+		return "api_audit"
 	case path == "/.api/health":
 		return "api_health"
 	case path == "/.api/import":
@@ -203,6 +205,8 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request) {
 		h.handleAPIImport(w, r, caller)
 	case rest == "health":
 		h.handleAPIHealth(w, r, caller)
+	case rest == "audit":
+		h.handleAPIAudit(w, r, caller)
 	case rest == "metrics":
 		h.handleAPIMetrics(w, r, caller)
 	case rest == "namespaces":

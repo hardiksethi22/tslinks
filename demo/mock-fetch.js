@@ -392,6 +392,9 @@
         return jsonResp(200, { deleted: true });
       }
     }
+    if (path === "/.api/audit" && method === "GET") {
+      return jsonResp(200, { entries: [] });
+    }
     return jsonResp(404, { error: "unknown demo endpoint" });
   };
 

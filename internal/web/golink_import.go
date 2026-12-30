@@ -108,6 +108,10 @@ func ImportGolinks(ctx context.Context, s *store.Store, namespaceID int64, actor
 	if err != nil {
 		return ImportResult{}, err
 	}
+	nsSlug := ""
+	if ns, err := s.GetNamespaceByID(ctx, namespaceID); err == nil {
+		nsSlug = ns.Slug
+	}
 	res := ImportResult{}
 	for idx, rec := range records {
 		short, err := slug.NormalizeShortPath(rec.Short)
@@ -137,7 +141,7 @@ func ImportGolinks(ctx context.Context, s *store.Store, namespaceID int64, actor
 		createdAt := parseOptionalTime(rec.Created)
 		updatedAt := parseOptionalTime(rec.LastEdit)
 
-		_, created, err := s.UpsertLink(ctx, store.Link{
+		_, created, err := s.UpsertLinkWithAudit(ctx, store.Link{
 			NamespaceID:     namespaceID,
 			ShortPath:       short,
 			TargetURL:       target.String(),
@@ -150,7 +154,7 @@ func ImportGolinks(ctx context.Context, s *store.Store, namespaceID int64, actor
 			UpdatedBy:       strings.ToLower(strings.TrimSpace(actorLogin)),
 			CreatedAt:       createdAt,
 			UpdatedAt:       updatedAt,
-		})
+		}, nsSlug, actorLogin)
 		if err != nil {
 			res.Skipped++
 			res.Errors = append(res.Errors, ImportError{
