@@ -27,6 +27,7 @@ type Config struct {
 	AdvertiseTags  []string      `yaml:"advertise_tags"`
 	ControlURL     string        `yaml:"control_url"`
 	AdminLogin     string        `yaml:"admin_login"`
+	ExtraHosts     []string      `yaml:"extra_hosts"`
 	EnableTLS      bool          `yaml:"enable_tls"`
 	HealthInterval time.Duration `yaml:"health_interval"`
 	ListenDev      string        `yaml:"listen_dev"`
@@ -40,6 +41,7 @@ type yamlConfig struct {
 	AdvertiseTags  []string `yaml:"advertise_tags"`
 	ControlURL     string   `yaml:"control_url"`
 	AdminLogin     string   `yaml:"admin_login"`
+	ExtraHosts     []string `yaml:"extra_hosts"`
 	EnableTLS      bool     `yaml:"enable_tls"`
 	HealthInterval string   `yaml:"health_interval"`
 	ListenDev      string   `yaml:"listen_dev"`
@@ -86,6 +88,9 @@ func Load(yamlPath, listenDev string) (Config, error) {
 		if yc.AdminLogin != "" {
 			cfg.AdminLogin = strings.ToLower(strings.TrimSpace(yc.AdminLogin))
 		}
+		if len(yc.ExtraHosts) > 0 {
+			cfg.ExtraHosts = append([]string(nil), yc.ExtraHosts...)
+		}
 		cfg.EnableTLS = yc.EnableTLS
 		if yc.HealthInterval != "" {
 			d, err := time.ParseDuration(yc.HealthInterval)
@@ -121,6 +126,9 @@ func Load(yamlPath, listenDev string) (Config, error) {
 	}
 	if v := strings.TrimSpace(os.Getenv("TSLINKS_ADMIN_LOGIN")); v != "" {
 		cfg.AdminLogin = strings.ToLower(v)
+	}
+	if v, ok := os.LookupEnv("TSLINKS_EXTRA_HOSTS"); ok && strings.TrimSpace(v) != "" {
+		cfg.ExtraHosts = splitCSV(v)
 	}
 	if v, ok := os.LookupEnv("TSLINKS_ENABLE_TLS"); ok && strings.TrimSpace(v) != "" {
 		b, err := strconv.ParseBool(strings.TrimSpace(v))

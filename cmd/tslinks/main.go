@@ -118,6 +118,7 @@ func main() {
 			},
 			Health:           checker,
 			DataDir:          cfg.DataDir,
+			ExtraHosts:       cfg.ExtraHosts,
 			CanCreateDynamic: true,
 			DevMode:          true,
 		})
@@ -164,6 +165,7 @@ func main() {
 				Resolver:         resolver,
 				Health:           checker,
 				DataDir:          cfg.DataDir,
+				ExtraHosts:       cfg.ExtraHosts,
 				CanCreateDynamic: cfg.SupportsDynamicNamespaces(),
 			})
 			trackHandler(h)

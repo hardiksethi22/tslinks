@@ -21,6 +21,7 @@ var configEnvKeys = []string{
 	"TS_ADVERTISE_TAGS",
 	"TS_CONTROL_URL",
 	"TSLINKS_ADMIN_LOGIN",
+	"TSLINKS_EXTRA_HOSTS",
 	"TSLINKS_ENABLE_TLS",
 	"TSLINKS_HEALTH_INTERVAL",
 }
@@ -71,6 +72,9 @@ advertise_tags:
   - tag:homelab
 control_url: https://control.example.com
 admin_login: "  Alice@Example.COM "
+extra_hosts:
+  - lab.example.internal
+  - 10.0.0.5
 enable_tls: true
 health_interval: 2m
 listen_dev: 127.0.0.1:9000
@@ -107,6 +111,9 @@ listen_dev: 127.0.0.1:9000
 	}
 	if cfg.AdminLogin != "alice@example.com" {
 		t.Errorf("AdminLogin = %q, want alice@example.com", cfg.AdminLogin)
+	}
+	if !reflect.DeepEqual(cfg.ExtraHosts, []string{"lab.example.internal", "10.0.0.5"}) {
+		t.Errorf("ExtraHosts = %v, want [lab.example.internal 10.0.0.5]", cfg.ExtraHosts)
 	}
 	if !cfg.EnableTLS {
 		t.Errorf("EnableTLS = false, want true")
@@ -180,6 +187,7 @@ health_interval: 45s
 		t.Setenv("TS_ADVERTISE_TAGS", "tag:a, tag:b")
 		t.Setenv("TS_CONTROL_URL", "https://ctrl.env")
 		t.Setenv("TSLINKS_ADMIN_LOGIN", "BOB@EXAMPLE.COM")
+		t.Setenv("TSLINKS_EXTRA_HOSTS", " alt.internal , 100.64.0.9 ")
 
 		cfg, err := Load(path, "")
 		if err != nil {
@@ -208,6 +216,9 @@ health_interval: 45s
 		}
 		if cfg.AdminLogin != "bob@example.com" {
 			t.Errorf("AdminLogin = %q, want bob@example.com", cfg.AdminLogin)
+		}
+		if !reflect.DeepEqual(cfg.ExtraHosts, []string{"alt.internal", "100.64.0.9"}) {
+			t.Errorf("ExtraHosts = %v, want [alt.internal 100.64.0.9]", cfg.ExtraHosts)
 		}
 	})
 

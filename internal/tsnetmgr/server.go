@@ -117,6 +117,59 @@ func (rt *tsnetRuntime) Run(ctx context.Context, onStatus StatusCallback) error 
 		return fmt.Errorf("tsnet local client %s: %w", rt.slug, err)
 	}
 
+	checkStatus := func() {
+		stCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		st, err := lc.Status(stCtx)
+		if err != nil || st == nil {
+			return
+		}
+		var ips []string
+		for _, ip := range st.TailscaleIPs {
+			ips = append(ips, ip.String())
+		}
+		var suffix string
+		if st.CurrentTailnet != nil {
+			suffix = st.CurrentTailnet.MagicDNSSuffix
+		}
+		switch st.BackendState {
+		case "Running":
+			emit(Status{
+				Slug:           rt.slug,
+				State:          StateRunning,
+				IPs:            ips,
+				MagicDNSSuffix: suffix,
+			})
+		case "NeedsLogin", "NeedsMachineAuth":
+			statusMu.Lock()
+			loginURL := current.LoginURL
+			statusMu.Unlock()
+			if st.AuthURL != "" {
+				loginURL = st.AuthURL
+			}
+			emit(Status{
+				Slug:           rt.slug,
+				State:          StateNeedsLogin,
+				LoginURL:       loginURL,
+				IPs:            ips,
+				MagicDNSSuffix: suffix,
+			})
+		default:
+			if st.AuthURL != "" {
+				emit(Status{
+					Slug:           rt.slug,
+					State:          StateNeedsLogin,
+					LoginURL:       st.AuthURL,
+					IPs:            ips,
+					MagicDNSSuffix: suffix,
+				})
+			}
+		}
+	}
+
+	// Populate tailnet IPs and MagicDNS suffix before starting HTTP listeners.
+	checkStatus()
+
 	handler := rt.cfg.BuildHandler(rt.slug, lc.WhoIs)
 
 	httpLn, err := srv.Listen("tcp", ":80")
@@ -165,48 +218,6 @@ func (rt *tsnetRuntime) Run(ctx context.Context, onStatus StatusCallback) error 
 	// Poll control status in the background without blocking startup on interactive login.
 	pollTicker := time.NewTicker(2 * time.Second)
 	defer pollTicker.Stop()
-	checkStatus := func() {
-		stCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		st, err := lc.Status(stCtx)
-		if err != nil || st == nil {
-			return
-		}
-		var ips []string
-		for _, ip := range st.TailscaleIPs {
-			ips = append(ips, ip.String())
-		}
-		switch st.BackendState {
-		case "Running":
-			emit(Status{
-				Slug:  rt.slug,
-				State: StateRunning,
-				IPs:   ips,
-			})
-		case "NeedsLogin", "NeedsMachineAuth":
-			statusMu.Lock()
-			loginURL := current.LoginURL
-			statusMu.Unlock()
-			if st.AuthURL != "" {
-				loginURL = st.AuthURL
-			}
-			emit(Status{
-				Slug:     rt.slug,
-				State:    StateNeedsLogin,
-				LoginURL: loginURL,
-				IPs:      ips,
-			})
-		default:
-			if st.AuthURL != "" {
-				emit(Status{
-					Slug:     rt.slug,
-					State:    StateNeedsLogin,
-					LoginURL: st.AuthURL,
-					IPs:      ips,
-				})
-			}
-		}
-	}
 	checkStatus()
 
 	for {

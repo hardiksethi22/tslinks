@@ -29,12 +29,13 @@ const (
 
 // Status snapshots a namespace node's runtime state.
 type Status struct {
-	Slug      string    `json:"slug"`
-	State     State     `json:"state"`
-	LoginURL  string    `json:"login_url,omitempty"`
-	IPs       []string  `json:"ips,omitempty"`
-	Err       string    `json:"error,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Slug           string    `json:"slug"`
+	State          State     `json:"state"`
+	LoginURL       string    `json:"login_url,omitempty"`
+	IPs            []string  `json:"ips,omitempty"`
+	MagicDNSSuffix string    `json:"magic_dns_suffix,omitempty"`
+	Err            string    `json:"error,omitempty"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // NamespaceManager controls isolated namespace nodes.

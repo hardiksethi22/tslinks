@@ -79,7 +79,7 @@ func TestGolinkImportExportRoundtrip(t *testing.T) {
 		`{"Short":"gh","Long":"https://github.com/hardiksethi22","Owner":"alice@example.com"}`,
 	}, "\n")
 
-	req := httptest.NewRequest(http.MethodPost, "/.api/import", strings.NewReader(jsonl))
+	req := httptest.NewRequest(http.MethodPost, "http://homelab/.api/import", strings.NewReader(jsonl))
 	req.Header.Set("X-TSLinks-Request", "1")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -96,7 +96,7 @@ func TestGolinkImportExportRoundtrip(t *testing.T) {
 	}
 
 	// Export JSON array and verify roundtrip into a second namespace/store.
-	expReq := httptest.NewRequest(http.MethodGet, "/.api/export", nil)
+	expReq := httptest.NewRequest(http.MethodGet, "http://homelab/.api/export", nil)
 	expRR := httptest.NewRecorder()
 	h.ServeHTTP(expRR, expReq)
 	if expRR.Code != http.StatusOK {
@@ -111,7 +111,7 @@ func TestGolinkImportExportRoundtrip(t *testing.T) {
 	}
 
 	// Verify JSONL export format as well.
-	jsonlReq := httptest.NewRequest(http.MethodGet, "/.api/export?format=jsonl", nil)
+	jsonlReq := httptest.NewRequest(http.MethodGet, "http://homelab/.api/export?format=jsonl", nil)
 	jsonlRR := httptest.NewRecorder()
 	h.ServeHTTP(jsonlRR, jsonlReq)
 	if jsonlRR.Code != http.StatusOK || !strings.Contains(jsonlRR.Body.String(), `"Short":"gh"`) {
@@ -126,14 +126,14 @@ func TestPermissionsAndCSRFEnforcement(t *testing.T) {
 	// Unauthorized read on dashboard & API & short link returns 403.
 	for _, target := range []string{"/", "/.api/links", "/.admin", "/.api/namespaces", "/anything"} {
 		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, target, nil))
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://homelab"+target, nil))
 		if rr.Code != http.StatusForbidden {
 			t.Errorf("GET %s by unauthorized caller = %d, want 403", target, rr.Code)
 		}
 	}
 
 	// Unauthorized edit returns 403 even with CSRF header.
-	req := httptest.NewRequest(http.MethodPost, "/.api/links", strings.NewReader(`{"short_path":"x","target_url":"https://example.com"}`))
+	req := httptest.NewRequest(http.MethodPost, "http://homelab/.api/links", strings.NewReader(`{"short_path":"x","target_url":"https://example.com"}`))
 	req.Header.Set("X-TSLinks-Request", "1")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -146,7 +146,7 @@ func TestPermissionsAndCSRFEnforcement(t *testing.T) {
 	hAdmin := NewHandler("homelab", Deps{Store: st, Resolver: auth.StaticResolver{Identity: admin}})
 
 	// Missing X-TSLinks-Request and Sec-Fetch-Site.
-	reqNoCSRF := httptest.NewRequest(http.MethodPost, "/.api/links", strings.NewReader(`{"short_path":"ok","target_url":"https://example.com"}`))
+	reqNoCSRF := httptest.NewRequest(http.MethodPost, "http://homelab/.api/links", strings.NewReader(`{"short_path":"ok","target_url":"https://example.com"}`))
 	rrNoCSRF := httptest.NewRecorder()
 	hAdmin.ServeHTTP(rrNoCSRF, reqNoCSRF)
 	if rrNoCSRF.Code != http.StatusForbidden {
@@ -154,7 +154,7 @@ func TestPermissionsAndCSRFEnforcement(t *testing.T) {
 	}
 
 	// Cross-site Sec-Fetch-Site.
-	reqCross := httptest.NewRequest(http.MethodPost, "/.api/links", strings.NewReader(`{"short_path":"ok","target_url":"https://example.com"}`))
+	reqCross := httptest.NewRequest(http.MethodPost, "http://homelab/.api/links", strings.NewReader(`{"short_path":"ok","target_url":"https://example.com"}`))
 	reqCross.Header.Set("X-TSLinks-Request", "1")
 	reqCross.Header.Set("Sec-Fetch-Site", "cross-site")
 	rrCross := httptest.NewRecorder()
@@ -187,7 +187,7 @@ func TestPermissionsAndCSRFEnforcement(t *testing.T) {
 	}
 
 	// Non-admin cannot create or delete namespaces.
-	nsReq := httptest.NewRequest(http.MethodPost, "/.api/namespaces", strings.NewReader(`{"slug":"extra"}`))
+	nsReq := httptest.NewRequest(http.MethodPost, "http://homelab/.api/namespaces", strings.NewReader(`{"slug":"extra"}`))
 	nsReq.Header.Set("X-TSLinks-Request", "1")
 	nsRR := httptest.NewRecorder()
 	h.ServeHTTP(nsRR, nsReq)
@@ -224,14 +224,14 @@ func TestPathAppendAndUnknownSlug(t *testing.T) {
 
 	// allow_path_append = true preserves case & query string.
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/gh/HardikSethi22/tslinks?tab=code", nil))
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://homelab/gh/HardikSethi22/tslinks?tab=code", nil))
 	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "https://github.com/HardikSethi22/tslinks?tab=code" {
 		t.Fatalf("append redirect = (%d, %q)", rr.Code, rr.Header().Get("Location"))
 	}
 
 	// allow_path_append = false returns 404 on subpath.
 	rr2 := httptest.NewRecorder()
-	h.ServeHTTP(rr2, httptest.NewRequest(http.MethodGet, "/exact/extra", nil))
+	h.ServeHTTP(rr2, httptest.NewRequest(http.MethodGet, "http://homelab/exact/extra", nil))
 	if rr2.Code != http.StatusNotFound {
 		t.Fatalf("non-append subpath = %d, want 404", rr2.Code)
 	}
@@ -245,7 +245,7 @@ func TestPathAppendAndUnknownSlug(t *testing.T) {
 
 	// Unknown slug: editor gets pre-filled create form.
 	rrCreate := httptest.NewRecorder()
-	h.ServeHTTP(rrCreate, httptest.NewRequest(http.MethodGet, "/missing-slug", nil))
+	h.ServeHTTP(rrCreate, httptest.NewRequest(http.MethodGet, "http://homelab/missing-slug", nil))
 	if rrCreate.Code != http.StatusNotFound || !strings.Contains(rrCreate.Body.String(), "create-missing-form") || !strings.Contains(rrCreate.Body.String(), "missing-slug") {
 		t.Fatalf("editor unknown slug should render create form: code=%d", rrCreate.Code)
 	}
@@ -254,7 +254,7 @@ func TestPathAppendAndUnknownSlug(t *testing.T) {
 	viewer := auth.Identity{Login: "bob@example.com"}
 	hViewer := NewHandler("homelab", Deps{Store: st, Resolver: auth.StaticResolver{Identity: viewer}})
 	rr404 := httptest.NewRecorder()
-	hViewer.ServeHTTP(rr404, httptest.NewRequest(http.MethodGet, "/missing-slug", nil))
+	hViewer.ServeHTTP(rr404, httptest.NewRequest(http.MethodGet, "http://homelab/missing-slug", nil))
 	if rr404.Code != http.StatusNotFound || strings.Contains(rr404.Body.String(), "create-missing-form") || !bytes.Contains(rr404.Body.Bytes(), []byte(`href="/"`)) {
 		t.Fatalf("viewer unknown slug should render plain 404: code=%d", rr404.Code)
 	}
@@ -295,7 +295,7 @@ func TestNamespaceSwitcherAndRenameAPI(t *testing.T) {
 
 	// Dashboard shows one-click namespace switcher when >1 readable namespace exists.
 	rrDash := httptest.NewRecorder()
-	hAdmin.ServeHTTP(rrDash, httptest.NewRequest(http.MethodGet, "/", nil))
+	hAdmin.ServeHTTP(rrDash, httptest.NewRequest(http.MethodGet, "http://homelab/", nil))
 	if rrDash.Code != http.StatusOK || !strings.Contains(rrDash.Body.String(), `ns-switcher`) || !strings.Contains(rrDash.Body.String(), `http://personal/`) {
 		t.Fatalf("expected namespace switcher in dashboard HTML: code=%d", rrDash.Code)
 	}
@@ -303,7 +303,7 @@ func TestNamespaceSwitcherAndRenameAPI(t *testing.T) {
 	// Non-admin owner cannot rename namespace slug.
 	ownerOnly := auth.Identity{Login: "alice@example.com", IsAdmin: false}
 	hOwner := NewHandler("homelab", Deps{Store: st, Resolver: auth.StaticResolver{Identity: ownerOnly}})
-	reqDeny := httptest.NewRequest(http.MethodPut, "/.api/namespaces/homelab", strings.NewReader(`{"slug":"lab"}`))
+	reqDeny := httptest.NewRequest(http.MethodPut, "http://homelab/.api/namespaces/homelab", strings.NewReader(`{"slug":"lab"}`))
 	reqDeny.Header.Set(csrfHeaderName, "1")
 	rrDeny := httptest.NewRecorder()
 	hOwner.ServeHTTP(rrDeny, reqDeny)
@@ -312,7 +312,7 @@ func TestNamespaceSwitcherAndRenameAPI(t *testing.T) {
 	}
 
 	// Admin rename succeeds, preserves links, and returns redirect_url for active namespace.
-	reqRename := httptest.NewRequest(http.MethodPut, "/.api/namespaces/homelab", strings.NewReader(`{"slug":"lab","display_name":"Lab"}`))
+	reqRename := httptest.NewRequest(http.MethodPut, "http://homelab/.api/namespaces/homelab", strings.NewReader(`{"slug":"lab","display_name":"Lab"}`))
 	reqRename.Header.Set(csrfHeaderName, "1")
 	rrRename := httptest.NewRecorder()
 	hAdmin.ServeHTTP(rrRename, reqRename)

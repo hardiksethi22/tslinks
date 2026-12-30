@@ -10,7 +10,9 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -42,6 +44,7 @@ type Deps struct {
 	Resolver         auth.Resolver
 	Health           *health.Checker
 	DataDir          string
+	ExtraHosts       []string
 	CanCreateDynamic bool
 	DevMode          bool
 }
@@ -75,6 +78,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", cspHeader)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+
+	if !h.isAllowedHost(r) {
+		writeJSONError(w, http.StatusMisdirectedRequest, "misdirected request")
+		return
+	}
 
 	path := r.URL.Path
 	switch {
@@ -131,6 +139,105 @@ func (h *Handler) handleStatic(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+func (h *Handler) isAllowedHost(r *http.Request) bool {
+	if hosts := r.Header.Values("Host"); len(hosts) > 1 {
+		return false
+	}
+	reqHost, ok := normalizeHost(r.Host)
+	if !ok {
+		return false
+	}
+
+	if slugHost, ok := normalizeHost(h.nsSlug); ok && reqHost == slugHost {
+		return true
+	}
+	if h.deps.DevMode {
+		switch reqHost {
+		case "localhost", "127.0.0.1", "::1":
+			return true
+		}
+	}
+	for _, raw := range h.deps.ExtraHosts {
+		if allowed, ok := normalizeHost(raw); ok && reqHost == allowed {
+			return true
+		}
+	}
+	if h.deps.Manager != nil {
+		st := h.deps.Manager.Status(h.nsSlug)
+		if suffix := strings.Trim(strings.ToLower(strings.TrimSpace(st.MagicDNSSuffix)), "."); suffix != "" {
+			fqdn := strings.ToLower(h.nsSlug) + "." + suffix
+			if reqHost == fqdn {
+				return true
+			}
+		}
+		for _, rawIP := range st.IPs {
+			if ipHost, ok := normalizeHost(rawIP); ok && reqHost == ipHost {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// normalizeHost strips an optional port, IPv6 brackets, trailing dot, and lowercases host.
+func normalizeHost(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", false
+	}
+	if strings.ContainsAny(s, " \t\r\n/\\?#@") {
+		return "", false
+	}
+	var host string
+	switch {
+	case strings.HasPrefix(s, "["):
+		if idx := strings.LastIndex(s, "]:"); idx != -1 {
+			h, p, err := net.SplitHostPort(s)
+			if err != nil || !isValidPort(p) {
+				return "", false
+			}
+			host = h
+		} else if strings.HasSuffix(s, "]") {
+			host = s[1 : len(s)-1]
+		} else {
+			return "", false
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return "", false
+		}
+		return ip.Unmap().String(), true
+	case strings.Count(s, ":") == 1:
+		h, p, err := net.SplitHostPort(s)
+		if err != nil || !isValidPort(p) {
+			return "", false
+		}
+		host = h
+	case strings.Count(s, ":") > 1:
+		ip, err := netip.ParseAddr(s)
+		if err != nil {
+			return "", false
+		}
+		return ip.Unmap().String(), true
+	default:
+		host = s
+	}
+
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "" || strings.HasSuffix(host, ".") {
+		return "", false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Unmap().String(), true
+	}
+	return host, true
+}
+
+func isValidPort(p string) bool {
+	n, err := strconv.Atoi(p)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 func (h *Handler) resolveCaller(w http.ResponseWriter, r *http.Request, html bool) (auth.Identity, bool) {
