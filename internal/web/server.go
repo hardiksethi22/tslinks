@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hardiksethi22/tslinks/internal/auth"
 	"github.com/hardiksethi22/tslinks/internal/health"
@@ -27,6 +28,7 @@ const (
 // Deps supplies shared dependencies for a namespace HTTP handler.
 type Deps struct {
 	Store            *store.Store
+	Clicks           *store.ClickWriter
 	Manager          tsnetmgr.NamespaceManager
 	Resolver         auth.Resolver
 	Health           *health.Checker
@@ -39,26 +41,39 @@ type Deps struct {
 
 // Handler serves all routes for a single namespace.
 type Handler struct {
-	nsSlug    string
-	deps      Deps
-	staticFS  fs.FS
-	templates *template.Template
-	clickWG   sync.WaitGroup
+	nsSlug     string
+	deps       Deps
+	staticFS   fs.FS
+	templates  *template.Template
+	renameWG   sync.WaitGroup
+	ownsClicks bool
 }
 
 // NewHandler builds an HTTP handler parameterized by namespaceSlug.
 func NewHandler(namespaceSlug string, deps Deps) *Handler {
+	ownsClicks := false
+	if deps.Clicks == nil && deps.Store != nil {
+		deps.Clicks = store.NewClickWriter(deps.Store, store.ClickWriterOptions{Logger: deps.Logger})
+		deps.Clicks.Start()
+		ownsClicks = true
+	}
 	return &Handler{
-		nsSlug:    namespaceSlug,
-		deps:      deps,
-		staticFS:  loadStaticFS(),
-		templates: loadTemplates(),
+		nsSlug:     namespaceSlug,
+		deps:       deps,
+		staticFS:   loadStaticFS(),
+		templates:  loadTemplates(),
+		ownsClicks: ownsClicks,
 	}
 }
 
-// Wait blocks until all in-flight asynchronous click counter increments and deferred restarts complete.
+// Wait blocks until deferred namespace restarts and any handler-owned click writer finish.
 func (h *Handler) Wait() {
-	h.clickWG.Wait()
+	h.renameWG.Wait()
+	if h.ownsClicks && h.deps.Clicks != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = h.deps.Clicks.Close(ctx)
+	}
 }
 
 // ServeHTTP dispatches health, static assets, API routes, dashboard, admin, and short links.

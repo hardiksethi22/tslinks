@@ -258,6 +258,39 @@ func (s *Store) RecordClick(ctx context.Context, linkID int64) error {
 	return err
 }
 
+// RecordClickBatch applies aggregated click increments for multiple links in a single transaction.
+func (s *Store) RecordClickBatch(ctx context.Context, counts map[int64]int64) error {
+	if len(counts) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	stmt, err := tx.PrepareContext(ctx, `
+		UPDATE links
+		SET click_count = click_count + ?, last_clicked_at = ?
+		WHERE id = ?
+	`)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	defer stmt.Close()
+
+	ts := nowRFC3339()
+	for linkID, delta := range counts {
+		if delta <= 0 {
+			continue
+		}
+		if _, err := stmt.ExecContext(ctx, delta, ts, linkID); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func scanLink(r rowScanner) (Link, error) {
 	var l Link
 	var tagsJSON, createdAt, updatedAt string
