@@ -1,12 +1,10 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/hardiksethi22/tslinks/internal/auth"
 	"github.com/hardiksethi22/tslinks/internal/proxy"
@@ -116,11 +114,5 @@ func (h *Handler) dispatchLink(w http.ResponseWriter, r *http.Request, link stor
 }
 
 func (h *Handler) recordClickAsync(linkID int64) {
-	h.clickWG.Add(1)
-	go func() {
-		defer h.clickWG.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_ = h.deps.Store.RecordClick(ctx, linkID)
-	}()
+	h.deps.Clicks.Enqueue(linkID)
 }
