@@ -35,6 +35,9 @@ jobs:
       - name: Test with race detector
         run: go test -race -count=1 ./...
 
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
       - name: Build static binary
         run: |
           mkdir -p bin
