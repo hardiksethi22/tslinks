@@ -1040,6 +1040,7 @@ input[type="file"] {
   margin-top: auto;
   padding-top: 18px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1049,8 +1050,20 @@ input[type="file"] {
 
 .footer-keys {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
+}
+
+.footer-link {
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+
+.footer-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* Toast */

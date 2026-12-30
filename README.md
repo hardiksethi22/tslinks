@@ -3,6 +3,7 @@
 [![CI](https://github.com/hardiksethi22/tslinks/actions/workflows/ci.yml/badge.svg)](https://github.com/hardiksethi22/tslinks/actions/workflows/ci.yml)
 [![Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9)](https://hardiksethi22.github.io/tslinks/)
 [![Release](https://img.shields.io/github/v/release/hardiksethi22/tslinks)](https://github.com/hardiksethi22/tslinks/releases)
+[![GitHub stars](https://img.shields.io/github/stars/hardiksethi22/tslinks)](https://github.com/hardiksethi22/tslinks/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Host clean, single-label MagicDNS shortlinks like `http://homelab/photos` and `http://family/docs` across multiple namespaces from one binary — with zero Split DNS, zero port 53, and zero private CA certs.**
@@ -18,6 +19,8 @@ go run ./cmd/tslinks --listen-dev 127.0.0.1:8081
 ```
 
 Or open the [live browser demo](https://hardiksethi22.github.io/tslinks/). Independent open-source project, not affiliated with or endorsed by Tailscale Inc.
+
+If tslinks is useful for your tailnet, consider giving it a star on [GitHub](https://github.com/hardiksethi22/tslinks).
 
 ## More Views
 
