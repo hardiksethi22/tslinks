@@ -74,10 +74,10 @@ func (s *Store) CreateNamespace(ctx context.Context, ns Namespace) (Namespace, e
 		ns.EditPolicy = EditPolicyOwnerOnly
 	}
 	if !ValidateReadPolicy(ns.ReadPolicy) {
-		return Namespace{}, fmt.Errorf("invalid read_policy %q", ns.ReadPolicy)
+		return Namespace{}, fmt.Errorf("%w %q", ErrInvalidReadPolicy, ns.ReadPolicy)
 	}
 	if !ValidateEditPolicy(ns.EditPolicy) {
-		return Namespace{}, fmt.Errorf("invalid edit_policy %q", ns.EditPolicy)
+		return Namespace{}, fmt.Errorf("%w %q", ErrInvalidEditPolicy, ns.EditPolicy)
 	}
 	ns.OwnerLogin = strings.ToLower(strings.TrimSpace(ns.OwnerLogin))
 	ns.Allowlist = normalizeStringList(ns.Allowlist)
@@ -185,10 +185,10 @@ func (s *Store) UpdateNamespace(ctx context.Context, ns Namespace) (Namespace, e
 		ns.DisplayName = ns.Slug
 	}
 	if !ValidateReadPolicy(ns.ReadPolicy) {
-		return Namespace{}, fmt.Errorf("invalid read_policy %q", ns.ReadPolicy)
+		return Namespace{}, fmt.Errorf("%w %q", ErrInvalidReadPolicy, ns.ReadPolicy)
 	}
 	if !ValidateEditPolicy(ns.EditPolicy) {
-		return Namespace{}, fmt.Errorf("invalid edit_policy %q", ns.EditPolicy)
+		return Namespace{}, fmt.Errorf("%w %q", ErrInvalidEditPolicy, ns.EditPolicy)
 	}
 	ns.OwnerLogin = strings.ToLower(strings.TrimSpace(ns.OwnerLogin))
 	ns.Allowlist = normalizeStringList(ns.Allowlist)

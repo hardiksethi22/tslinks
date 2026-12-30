@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -47,6 +48,7 @@ type Deps struct {
 	ExtraHosts       []string
 	CanCreateDynamic bool
 	DevMode          bool
+	Logger           *log.Logger
 }
 
 // Handler serves all routes for a single namespace.
@@ -238,6 +240,13 @@ func normalizeHost(raw string) (string, bool) {
 func isValidPort(p string) bool {
 	n, err := strconv.Atoi(p)
 	return err == nil && n >= 1 && n <= 65535
+}
+
+func (h *Handler) logger() *log.Logger {
+	if h.deps.Logger != nil {
+		return h.deps.Logger
+	}
+	return log.Default()
 }
 
 func (h *Handler) resolveCaller(w http.ResponseWriter, r *http.Request, html bool) (auth.Identity, bool) {
@@ -614,7 +623,7 @@ func (h *Handler) handleAPILinks(w http.ResponseWriter, r *http.Request, caller 
 			UpdatedBy:       caller.Login,
 		})
 		if err != nil {
-			writeStoreError(w, err)
+			h.writeStoreError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, created)
@@ -658,7 +667,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			UpdatedBy:       caller.Login,
 		})
 		if err != nil {
-			writeStoreError(w, err)
+			h.writeStoreError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, updated)
@@ -669,7 +678,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			return
 		}
 		if err := h.deps.Store.DeleteLink(r.Context(), ns.ID, id); err != nil {
-			writeStoreError(w, err)
+			h.writeStoreError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
@@ -809,13 +818,14 @@ func (h *Handler) handleAPINamespaces(w http.ResponseWriter, r *http.Request, ca
 			ShowHealthDots: req.ShowHealthDots,
 		})
 		if err != nil {
-			writeStoreError(w, err)
+			h.writeStoreError(w, err)
 			return
 		}
 		var st tsnetmgr.Status
 		if h.deps.Manager != nil {
 			if err := h.deps.Manager.StartNamespace(context.Background(), created.Slug); err != nil {
-				st = tsnetmgr.Status{Slug: created.Slug, State: tsnetmgr.StateError, Err: err.Error(), UpdatedAt: time.Now().UTC()}
+				h.logger().Printf("start namespace %q failed: %v", created.Slug, err)
+				st = tsnetmgr.Status{Slug: created.Slug, State: tsnetmgr.StateError, Err: "failed to start namespace", UpdatedAt: time.Now().UTC()}
 			} else {
 				st = h.deps.Manager.Status(created.Slug)
 			}
@@ -841,7 +851,7 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 	}
 	ns, err := h.deps.Store.GetNamespaceBySlug(r.Context(), cleanSlug)
 	if err != nil {
-		writeStoreError(w, err)
+		h.writeStoreError(w, err)
 		return
 	}
 	switch r.Method {
@@ -876,7 +886,7 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 		if renamed {
 			renamedNS, err := h.deps.Store.RenameNamespace(r.Context(), cleanSlug, targetSlug)
 			if err != nil {
-				writeStoreError(w, err)
+				h.writeStoreError(w, err)
 				return
 			}
 			ns = renamedNS
@@ -904,7 +914,7 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 
 		updated, err := h.deps.Store.UpdateNamespace(r.Context(), ns)
 		if err != nil {
-			writeStoreError(w, err)
+			h.writeStoreError(w, err)
 			return
 		}
 
@@ -965,7 +975,7 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			_ = h.deps.Manager.StopNamespace(cleanSlug)
 		}
 		if err := h.deps.Store.DeleteNamespace(r.Context(), cleanSlug); err != nil {
-			writeStoreError(w, err)
+			h.writeStoreError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
@@ -1164,24 +1174,24 @@ func writeMethodNotAllowed(w http.ResponseWriter, allow string) {
 	writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 }
 
-func writeStoreError(w http.ResponseWriter, err error) {
+func (h *Handler) writeStoreError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeJSONError(w, http.StatusNotFound, err.Error())
+		writeJSONError(w, http.StatusNotFound, "resource not found")
 	case errors.Is(err, store.ErrConflict):
-		writeJSONError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, slug.ErrInvalidNamespace),
+		writeJSONError(w, http.StatusConflict, "resource already exists")
+	case errors.Is(err, store.ErrInvalidReadPolicy),
+		errors.Is(err, store.ErrInvalidEditPolicy),
+		errors.Is(err, store.ErrInvalidLinkMode),
+		errors.Is(err, slug.ErrInvalidNamespace),
 		errors.Is(err, slug.ErrReservedNamespace),
 		errors.Is(err, slug.ErrInvalidShortPath),
 		errors.Is(err, slug.ErrReservedShortPath),
 		errors.Is(err, slug.ErrInvalidTargetURL):
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 	default:
-		if strings.Contains(err.Error(), "invalid ") {
-			writeJSONError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		h.logger().Printf("store error: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 	}
 }
 

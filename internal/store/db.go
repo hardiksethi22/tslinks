@@ -26,6 +26,12 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrConflict is returned when inserting a duplicate namespace slug or short path.
 	ErrConflict = errors.New("already exists")
+	// ErrInvalidReadPolicy is returned when a namespace read_policy value is unsupported.
+	ErrInvalidReadPolicy = errors.New("invalid read_policy")
+	// ErrInvalidEditPolicy is returned when a namespace edit_policy value is unsupported.
+	ErrInvalidEditPolicy = errors.New("invalid edit_policy")
+	// ErrInvalidLinkMode is returned when a link mode value is unsupported.
+	ErrInvalidLinkMode = errors.New("invalid link mode")
 )
 
 // Store wraps a single-writer SQLite connection pool configured for WAL mode.

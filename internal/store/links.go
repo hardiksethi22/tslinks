@@ -58,7 +58,7 @@ func normalizeLinkFields(in *Link) error {
 		in.Mode = ModeRedirect
 	}
 	if !ValidateLinkMode(in.Mode) {
-		return fmt.Errorf("invalid link mode %q", in.Mode)
+		return fmt.Errorf("%w %q", ErrInvalidLinkMode, in.Mode)
 	}
 	in.CreatedBy = strings.ToLower(strings.TrimSpace(in.CreatedBy))
 	in.UpdatedBy = strings.ToLower(strings.TrimSpace(in.UpdatedBy))
