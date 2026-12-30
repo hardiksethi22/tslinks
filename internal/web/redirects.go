@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/hardiksethi22/tslinks/internal/auth"
-	"github.com/hardiksethi22/tslinks/internal/proxy"
 	"github.com/hardiksethi22/tslinks/internal/slug"
 	"github.com/hardiksethi22/tslinks/internal/store"
 )
@@ -95,7 +94,7 @@ func (h *Handler) handleShortLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dispatchLink(w http.ResponseWriter, r *http.Request, link store.Link, rest string) {
-	finalURL, err := proxy.JoinTargetURL(link.TargetURL, rest)
+	finalURL, err := slug.JoinTargetURL(link.TargetURL, rest)
 	if err != nil {
 		h.renderError(w, http.StatusBadRequest, "Invalid target URL", "This link's target URL is not allowed.")
 		return
