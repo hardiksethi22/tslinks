@@ -883,37 +883,54 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			}
 		}
 
+		origNS := ns
+		nextNS := ns
+		if req.DisplayName != "" {
+			nextNS.DisplayName = req.DisplayName
+		} else if renamed && nextNS.DisplayName == cleanSlug {
+			nextNS.DisplayName = targetSlug
+		}
+		nextNS.Description = req.Description
+		if req.ReadPolicy != "" {
+			nextNS.ReadPolicy = req.ReadPolicy
+		}
+		if req.EditPolicy != "" {
+			nextNS.EditPolicy = req.EditPolicy
+		}
+		if req.Allowlist != nil {
+			nextNS.Allowlist = req.Allowlist
+		}
+		if auth.CanManageGlobalNamespaces(caller) && strings.TrimSpace(req.OwnerLogin) != "" {
+			nextNS.OwnerLogin = req.OwnerLogin
+		}
+		nextNS.ShowHealthDots = req.ShowHealthDots
+
+		if !store.ValidateReadPolicy(nextNS.ReadPolicy) {
+			h.writeStoreError(w, fmt.Errorf("%w %q", store.ErrInvalidReadPolicy, nextNS.ReadPolicy))
+			return
+		}
+		if !store.ValidateEditPolicy(nextNS.EditPolicy) {
+			h.writeStoreError(w, fmt.Errorf("%w %q", store.ErrInvalidEditPolicy, nextNS.EditPolicy))
+			return
+		}
+
 		if renamed {
 			renamedNS, err := h.deps.Store.RenameNamespace(r.Context(), cleanSlug, targetSlug)
 			if err != nil {
 				h.writeStoreError(w, err)
 				return
 			}
-			ns = renamedNS
+			nextNS.ID = renamedNS.ID
+			nextNS.Slug = renamedNS.Slug
 		}
 
-		if req.DisplayName != "" {
-			ns.DisplayName = req.DisplayName
-		} else if renamed && ns.DisplayName == cleanSlug {
-			ns.DisplayName = targetSlug
-		}
-		ns.Description = req.Description
-		if req.ReadPolicy != "" {
-			ns.ReadPolicy = req.ReadPolicy
-		}
-		if req.EditPolicy != "" {
-			ns.EditPolicy = req.EditPolicy
-		}
-		if req.Allowlist != nil {
-			ns.Allowlist = req.Allowlist
-		}
-		if auth.CanManageGlobalNamespaces(caller) && strings.TrimSpace(req.OwnerLogin) != "" {
-			ns.OwnerLogin = req.OwnerLogin
-		}
-		ns.ShowHealthDots = req.ShowHealthDots
-
-		updated, err := h.deps.Store.UpdateNamespace(r.Context(), ns)
+		updated, err := h.deps.Store.UpdateNamespace(r.Context(), nextNS)
 		if err != nil {
+			if renamed {
+				if _, rbErr := h.deps.Store.RenameNamespace(context.Background(), targetSlug, cleanSlug); rbErr != nil {
+					h.logger().Printf("rollback namespace rename %q -> %q failed: %v", targetSlug, cleanSlug, rbErr)
+				}
+			}
 			h.writeStoreError(w, err)
 			return
 		}
@@ -929,35 +946,37 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			},
 		}
 
-		restart := func() {
-			if h.deps.Manager != nil {
-				_ = h.deps.Manager.StopNamespace(cleanSlug)
-			}
-			if h.deps.DataDir != "" {
-				oldDir := filepath.Join(h.deps.DataDir, "tsnet", cleanSlug)
-				newDir := filepath.Join(h.deps.DataDir, "tsnet", targetSlug)
-				if _, statErr := os.Stat(oldDir); statErr == nil {
-					if _, dstErr := os.Stat(newDir); os.IsNotExist(dstErr) {
-						_ = os.Rename(oldDir, newDir)
-					}
-				}
-			}
-			if h.deps.Manager != nil {
-				_ = h.deps.Manager.StartNamespace(context.Background(), targetSlug)
-			}
-		}
-
 		if renamed {
 			resp.RenamedFrom = cleanSlug
 			if !h.deps.DevMode && cleanSlug == h.nsSlug {
 				resp.RedirectURL = h.namespaceBaseURL(r, targetSlug) + ".admin"
-				// Delay restart briefly so this HTTP response flushes before closing the listener.
+				if h.deps.Manager != nil {
+					resp.Status = h.deps.Manager.Status(cleanSlug)
+				}
+				// Wait deterministically on respWritten so the response is written and
+				// flushed before StopNamespace calls http.Server.Shutdown.
+				respWritten := make(chan struct{})
+				h.clickWG.Add(1)
 				go func() {
-					time.Sleep(250 * time.Millisecond)
-					restart()
+					defer h.clickWG.Done()
+					<-respWritten
+					if err := h.moveNamespaceRuntime(cleanSlug, targetSlug); err != nil {
+						h.logger().Printf("active namespace rename %q -> %q failed: %v", cleanSlug, targetSlug, err)
+						h.rollbackNamespaceDB(targetSlug, origNS)
+					}
 				}()
-			} else {
-				restart()
+				writeJSON(w, http.StatusOK, resp)
+				if flusher, ok := w.(http.Flusher); ok {
+					flusher.Flush()
+				}
+				close(respWritten)
+				return
+			}
+			if err := h.moveNamespaceRuntime(cleanSlug, targetSlug); err != nil {
+				h.logger().Printf("namespace rename %q -> %q failed: %v", cleanSlug, targetSlug, err)
+				h.rollbackNamespaceDB(targetSlug, origNS)
+				writeJSONError(w, http.StatusInternalServerError, "failed to move namespace runtime")
+				return
 			}
 		}
 
@@ -972,7 +991,9 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		if h.deps.Manager != nil {
-			_ = h.deps.Manager.StopNamespace(cleanSlug)
+			if err := h.deps.Manager.StopNamespace(cleanSlug); err != nil {
+				h.logger().Printf("stop namespace %q before delete failed: %v", cleanSlug, err)
+			}
 		}
 		if err := h.deps.Store.DeleteNamespace(r.Context(), cleanSlug); err != nil {
 			h.writeStoreError(w, err)
@@ -982,6 +1003,74 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 
 	default:
 		writeMethodNotAllowed(w, "PUT, DELETE")
+	}
+}
+
+func (h *Handler) moveNamespaceRuntime(oldSlug, newSlug string) error {
+	if h.deps.Manager != nil {
+		if err := h.deps.Manager.StopNamespace(oldSlug); err != nil {
+			return fmt.Errorf("stop %s: %w", oldSlug, err)
+		}
+	}
+
+	movedDir := false
+	var oldDir, newDir string
+	if h.deps.DataDir != "" {
+		oldDir = filepath.Join(h.deps.DataDir, "tsnet", oldSlug)
+		newDir = filepath.Join(h.deps.DataDir, "tsnet", newSlug)
+		_, statErr := os.Stat(oldDir)
+		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+			h.tryStartNamespace(oldSlug)
+			return fmt.Errorf("stat %s: %w", oldDir, statErr)
+		}
+		if statErr == nil {
+			if _, dstErr := os.Stat(newDir); dstErr == nil {
+				h.tryStartNamespace(oldSlug)
+				return fmt.Errorf("target state directory %s already exists", newDir)
+			} else if !errors.Is(dstErr, os.ErrNotExist) {
+				h.tryStartNamespace(oldSlug)
+				return fmt.Errorf("stat target %s: %w", newDir, dstErr)
+			}
+			if err := os.Rename(oldDir, newDir); err != nil {
+				h.tryStartNamespace(oldSlug)
+				return fmt.Errorf("rename state dir %s -> %s: %w", oldDir, newDir, err)
+			}
+			movedDir = true
+		}
+	}
+
+	if h.deps.Manager != nil {
+		if err := h.deps.Manager.StartNamespace(context.Background(), newSlug); err != nil {
+			if movedDir {
+				if rbErr := os.Rename(newDir, oldDir); rbErr != nil {
+					h.logger().Printf("rollback state dir %q -> %q failed: %v", newDir, oldDir, rbErr)
+				}
+			}
+			h.tryStartNamespace(oldSlug)
+			return fmt.Errorf("start %s: %w", newSlug, err)
+		}
+	}
+	return nil
+}
+
+func (h *Handler) tryStartNamespace(nsSlug string) {
+	if h.deps.Manager == nil {
+		return
+	}
+	if err := h.deps.Manager.StartNamespace(context.Background(), nsSlug); err != nil {
+		h.logger().Printf("restart namespace %q after rollback failed: %v", nsSlug, err)
+	}
+}
+
+func (h *Handler) rollbackNamespaceDB(currentSlug string, orig store.Namespace) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := h.deps.Store.RenameNamespace(ctx, currentSlug, orig.Slug); err != nil {
+		h.logger().Printf("rollback namespace rename %q -> %q failed: %v", currentSlug, orig.Slug, err)
+		return
+	}
+	if _, err := h.deps.Store.UpdateNamespace(ctx, orig); err != nil {
+		h.logger().Printf("rollback namespace metadata %q failed: %v", orig.Slug, err)
 	}
 }
 
