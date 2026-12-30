@@ -68,6 +68,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 ::selection {
   background: var(--accent-tint);
   color: var(--ink);

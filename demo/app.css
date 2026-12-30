@@ -1060,6 +1060,10 @@ input[type="file"] {
 }
 
 /* Notices (full border + subtle tint, never one-sided stripe) */
+[hidden] {
+  display: none !important;
+}
+
 .notice {
   display: flex;
   align-items: flex-start;
