@@ -76,7 +76,7 @@ func buildDSN(path string) string {
 	if strings.Contains(path, "?") {
 		return path
 	}
-	return path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)"
+	return path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
 }
 
 func (s *Store) configurePragmas(ctx context.Context) error {

@@ -1,4 +1,4 @@
-package proxy
+package slug
 
 import "testing"
 

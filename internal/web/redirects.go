@@ -1,15 +1,12 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/hardiksethi22/tslinks/internal/auth"
-	"github.com/hardiksethi22/tslinks/internal/proxy"
 	"github.com/hardiksethi22/tslinks/internal/slug"
 	"github.com/hardiksethi22/tslinks/internal/store"
 )
@@ -95,7 +92,7 @@ func (h *Handler) handleShortLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dispatchLink(w http.ResponseWriter, r *http.Request, link store.Link, rest string) {
-	finalURL, err := proxy.JoinTargetURL(link.TargetURL, rest)
+	finalURL, err := slug.JoinTargetURL(link.TargetURL, rest)
 	if err != nil {
 		h.renderError(w, http.StatusBadRequest, "Invalid target URL", "This link's target URL is not allowed.")
 		return
@@ -116,11 +113,5 @@ func (h *Handler) dispatchLink(w http.ResponseWriter, r *http.Request, link stor
 }
 
 func (h *Handler) recordClickAsync(linkID int64) {
-	h.clickWG.Add(1)
-	go func() {
-		defer h.clickWG.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_ = h.deps.Store.RecordClick(ctx, linkID)
-	}()
+	h.deps.Clicks.Enqueue(linkID)
 }

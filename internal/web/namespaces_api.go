@@ -188,9 +188,9 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 				// Wait deterministically on respWritten so the response is written and
 				// flushed before StopNamespace calls http.Server.Shutdown.
 				respWritten := make(chan struct{})
-				h.clickWG.Add(1)
+				h.renameWG.Add(1)
 				go func() {
-					defer h.clickWG.Done()
+					defer h.renameWG.Done()
 					<-respWritten
 					if err := h.moveNamespaceRuntime(cleanSlug, targetSlug); err != nil {
 						h.logger().Printf("active namespace rename %q -> %q failed: %v", cleanSlug, targetSlug, err)

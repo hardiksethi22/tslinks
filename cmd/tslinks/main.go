@@ -5,7 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,12 +18,22 @@ import (
 	"github.com/hardiksethi22/tslinks/internal/brand"
 	"github.com/hardiksethi22/tslinks/internal/config"
 	"github.com/hardiksethi22/tslinks/internal/health"
+	"github.com/hardiksethi22/tslinks/internal/obs"
 	"github.com/hardiksethi22/tslinks/internal/store"
 	"github.com/hardiksethi22/tslinks/internal/tsnetmgr"
 	"github.com/hardiksethi22/tslinks/internal/web"
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "backup":
+			os.Exit(runBackup(os.Args[2:]))
+		case "restore":
+			os.Exit(runRestore(os.Args[2:]))
+		}
+	}
+
 	var (
 		configPath  string
 		listenDev   string
@@ -39,7 +49,9 @@ func main() {
 		return
 	}
 
-	logger := log.New(os.Stdout, "", log.LstdFlags)
+	slogger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(slogger)
+	logger := slog.NewLogLogger(slogger.Handler(), slog.LevelInfo)
 	cfg, err := config.Load(configPath, listenDev)
 	if err != nil {
 		logger.Fatalf("config error: %v", err)
@@ -78,6 +90,17 @@ func main() {
 	}
 
 	checker := health.NewChecker(nil, cfg.HealthInterval, 3*time.Second)
+	metrics := obs.NewMetrics()
+	clicks := store.NewClickWriter(st, store.ClickWriterOptions{Logger: logger})
+	clicks.Start()
+	queueStats := func() obs.QueueStats {
+		return obs.QueueStats{
+			Depth:       clicks.QueueDepth(),
+			Dropped:     clicks.Dropped(),
+			Flushed:     clicks.Flushed(),
+			WriteErrors: clicks.WriteErrors(),
+		}
+	}
 
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -85,6 +108,7 @@ func main() {
 	var (
 		handlersMu sync.Mutex
 		handlers   []*web.Handler
+		healthWG   sync.WaitGroup
 	)
 	trackHandler := func(h *web.Handler) {
 		handlersMu.Lock()
@@ -98,16 +122,27 @@ func main() {
 		for _, h := range snapshot {
 			h.Wait()
 		}
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := clicks.Close(shutCtx); err != nil {
+			logger.Printf("click writer shutdown error: %v", err)
+		}
+		healthWG.Wait()
 	}
 
 	if cfg.HealthInterval > 0 {
-		go runHealthLoop(rootCtx, st, checker, cfg.HealthInterval)
+		healthWG.Add(1)
+		go func() {
+			defer healthWG.Done()
+			runHealthLoop(rootCtx, st, checker, cfg.HealthInterval)
+		}()
 	}
 
 	if cfg.ListenDev != "" {
 		nsSlug := existing[0].Slug
 		h := web.NewHandler(nsSlug, web.Deps{
-			Store: st,
+			Store:  st,
+			Clicks: clicks,
 			Resolver: auth.StaticResolver{
 				Identity: auth.Identity{
 					Login:       "dev@localhost",
@@ -117,10 +152,14 @@ func main() {
 				},
 			},
 			Health:           checker,
+			Metrics:          metrics,
+			QueueStats:       queueStats,
 			DataDir:          cfg.DataDir,
 			ExtraHosts:       cfg.ExtraHosts,
 			CanCreateDynamic: true,
 			DevMode:          true,
+			Logger:           logger,
+			Slog:             slogger,
 		})
 		trackHandler(h)
 
@@ -173,12 +212,17 @@ func main() {
 			}
 			h := web.NewHandler(nsSlug, web.Deps{
 				Store:            st,
+				Clicks:           clicks,
 				Manager:          mgr,
 				Resolver:         resolver,
 				Health:           checker,
+				Metrics:          metrics,
+				QueueStats:       queueStats,
 				DataDir:          cfg.DataDir,
 				ExtraHosts:       cfg.ExtraHosts,
 				CanCreateDynamic: cfg.SupportsDynamicNamespaces(),
+				Logger:           logger,
+				Slog:             slogger,
 			})
 			trackHandler(h)
 			return h

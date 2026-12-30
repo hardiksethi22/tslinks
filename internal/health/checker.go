@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hardiksethi22/tslinks/internal/slug"
@@ -91,6 +92,17 @@ type Checker struct {
 	mu    sync.Mutex
 	lru   *list.List
 	cache map[string]*list.Element
+
+	probesTotal atomic.Int64
+	probeErrors atomic.Int64
+}
+
+// Stats returns cumulative probe attempts and failed probes (error or non-2xx/3xx).
+func (c *Checker) Stats() (probesTotal, probeErrors int64) {
+	if c == nil {
+		return 0, 0
+	}
+	return c.probesTotal.Load(), c.probeErrors.Load()
 }
 
 // NewChecker constructs a Checker with optional custom HostResolver and the default cache limit.
@@ -282,6 +294,7 @@ func (c *Checker) Check(ctx context.Context, rawURL string) Result {
 }
 
 func (c *Checker) probe(ctx context.Context, target string) Result {
+	c.probesTotal.Add(1)
 	start := time.Now()
 	resp, err := c.doProbe(ctx, http.MethodHead, target)
 	if err == nil && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
@@ -291,6 +304,7 @@ func (c *Checker) probe(ctx context.Context, target string) Result {
 	latency := time.Since(start).Milliseconds()
 
 	if err != nil {
+		c.probeErrors.Add(1)
 		status := StatusDown
 		if errors.Is(err, ErrBlockedTarget) {
 			status = StatusUnknown
@@ -308,6 +322,8 @@ func (c *Checker) probe(ctx context.Context, target string) Result {
 	status := StatusDown
 	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
 		status = StatusUp
+	} else {
+		c.probeErrors.Add(1)
 	}
 	return Result{
 		URL:       target,
