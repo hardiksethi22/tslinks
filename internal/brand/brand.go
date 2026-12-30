@@ -7,5 +7,5 @@ const (
 	DisplayName = "tslinks"
 	ModulePath  = "github.com/hardiksethi22/tslinks"
 	ImageSlug   = "ghcr.io/hardiksethi22/tslinks"
-	Version     = "0.1.0"
+	Version     = "0.1.1"
 )

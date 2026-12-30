@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-30
+
+### Security
+
+- Upgraded `golang.org/x/net` from `v0.62.0` to `v0.64.0` to fix `CVE-2026-97044` (HIGH, DoS via unrestricted DNS label length) flagged by Trivy container scanning.
+- Upgraded `golang.org/x/crypto` from `v0.59.0` to `v0.60.0` (indirect).
+
 ## [0.1.0] - 2026-12-30
 
 ### Added
