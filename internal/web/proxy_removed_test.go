@@ -11,7 +11,7 @@ import (
 	"github.com/hardiksethi22/tslinks/internal/store"
 )
 
-func TestP0RejectProxyModeAPI(t *testing.T) {
+func TestLinksAPIRejectsRemovedProxyMode(t *testing.T) {
 	admin := auth.Identity{Login: "alice@example.com", DisplayName: "Alice", IsAdmin: true}
 	h, st, _ := setupTestServer(t, store.ReadPolicyTailnet, store.EditPolicyOwnerOnly, admin)
 
