@@ -89,3 +89,40 @@ func TestCheckerBlocksSSRFTargets(t *testing.T) {
 		t.Fatalf("resolveAndValidate tailnet = (%q, %v), want 100.64.0.10:80", got, err)
 	}
 }
+
+func TestCheckerBoundedCacheDeleteAndPrune(t *testing.T) {
+	c := NewCheckerWithLimit(staticHostResolver{}, 30*time.Second, 2*time.Second, 3)
+
+	// Populate using blocked URLs so no network call is made.
+	c.store("http://a.example", Result{URL: "http://a.example", Status: StatusUp, CheckedAt: time.Now()})
+	c.store("http://b.example", Result{URL: "http://b.example", Status: StatusUp, CheckedAt: time.Now()})
+	c.store("http://c.example", Result{URL: "http://c.example", Status: StatusUp, CheckedAt: time.Now()})
+	// Touch a so b becomes the oldest entry.
+	if _, ok := c.Get("http://a.example"); !ok {
+		t.Fatal("expected a in cache")
+	}
+	c.store("http://d.example", Result{URL: "http://d.example", Status: StatusUp, CheckedAt: time.Now()})
+
+	if c.Len() != 3 {
+		t.Fatalf("Len = %d, want 3", c.Len())
+	}
+	if _, ok := c.Get("http://b.example"); ok {
+		t.Fatal("expected least-recently-used entry b to be evicted")
+	}
+	if _, ok := c.Get("http://a.example"); !ok {
+		t.Fatal("expected recently-used entry a to remain")
+	}
+
+	c.Delete("http://c.example")
+	if _, ok := c.Get("http://c.example"); ok {
+		t.Fatal("expected deleted entry c to be gone")
+	}
+
+	c.Prune(map[string]struct{}{"http://d.example": {}})
+	if c.Len() != 1 {
+		t.Fatalf("Len after Prune = %d, want 1", c.Len())
+	}
+	if _, ok := c.Get("http://d.example"); !ok {
+		t.Fatal("expected kept entry d to remain")
+	}
+}

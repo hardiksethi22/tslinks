@@ -229,6 +229,25 @@ func (s *Store) DeleteLink(ctx context.Context, namespaceID, id int64) error {
 	return nil
 }
 
+// ListAllTargetURLs returns the distinct set of target URLs across all namespaces.
+func (s *Store) ListAllTargetURLs(ctx context.Context) (map[string]struct{}, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT target_url FROM links`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make(map[string]struct{})
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out[u] = struct{}{}
+	}
+	return out, rows.Err()
+}
+
 // RecordClick atomically increments click_count and refreshes last_clicked_at.
 func (s *Store) RecordClick(ctx context.Context, linkID int64) error {
 	_, err := s.db.ExecContext(ctx, `

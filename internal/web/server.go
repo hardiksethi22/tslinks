@@ -670,6 +670,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			h.writeStoreError(w, err)
 			return
 		}
+		h.pruneHealthCache(r.Context())
 		writeJSON(w, http.StatusOK, updated)
 
 	case http.MethodDelete:
@@ -681,6 +682,7 @@ func (h *Handler) handleAPILinkByID(w http.ResponseWriter, r *http.Request, call
 			h.writeStoreError(w, err)
 			return
 		}
+		h.pruneHealthCache(r.Context())
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 
 	default:
@@ -999,6 +1001,7 @@ func (h *Handler) handleAPINamespaceBySlug(w http.ResponseWriter, r *http.Reques
 			h.writeStoreError(w, err)
 			return
 		}
+		h.pruneHealthCache(r.Context())
 		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 
 	default:
@@ -1173,6 +1176,18 @@ func (h *Handler) dispatchLink(w http.ResponseWriter, r *http.Request, link stor
 
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, finalURL.String(), http.StatusFound)
+}
+
+func (h *Handler) pruneHealthCache(ctx context.Context) {
+	if h.deps.Health == nil {
+		return
+	}
+	active, err := h.deps.Store.ListAllTargetURLs(ctx)
+	if err != nil {
+		h.logger().Printf("prune health cache failed: %v", err)
+		return
+	}
+	h.deps.Health.Prune(active)
 }
 
 func (h *Handler) recordClickAsync(linkID int64) {

@@ -2,6 +2,7 @@
 package health
 
 import (
+	"container/list"
 	"context"
 	"errors"
 	"fmt"
@@ -20,10 +21,11 @@ const (
 	StatusDown    = "down"
 	StatusUnknown = "unknown"
 
-	defaultTimeout = 3 * time.Second
-	defaultTTL     = 60 * time.Second
-	maxRedirects   = 5
-	maxConcurrent  = 4
+	defaultTimeout    = 3 * time.Second
+	defaultTTL        = 60 * time.Second
+	defaultMaxEntries = 1024
+	maxRedirects      = 5
+	maxConcurrent     = 4
 )
 
 var (
@@ -73,20 +75,32 @@ func CheckIPPolicy(addr netip.Addr) error {
 	return nil
 }
 
-// Checker performs SSRF-safe cached health checks with bounded concurrency.
-type Checker struct {
-	resolver HostResolver
-	client   *http.Client
-	ttl      time.Duration
-	sem      chan struct{}
-
-	mu    sync.RWMutex
-	cache map[string]Result
+type cacheEntry struct {
+	key string
+	res Result
 }
 
-// NewChecker constructs a Checker with optional custom HostResolver and dialer.
+// Checker performs SSRF-safe cached health checks with bounded concurrency and cache size.
+type Checker struct {
+	resolver   HostResolver
+	client     *http.Client
+	ttl        time.Duration
+	maxEntries int
+	sem        chan struct{}
+
+	mu    sync.Mutex
+	lru   *list.List
+	cache map[string]*list.Element
+}
+
+// NewChecker constructs a Checker with optional custom HostResolver and the default cache limit.
 // Passing nil uses net.DefaultResolver and a standard net.Dialer.
 func NewChecker(resolver HostResolver, ttl time.Duration, timeout time.Duration) *Checker {
+	return NewCheckerWithLimit(resolver, ttl, timeout, defaultMaxEntries)
+}
+
+// NewCheckerWithLimit constructs a Checker whose result cache never exceeds maxEntries.
+func NewCheckerWithLimit(resolver HostResolver, ttl time.Duration, timeout time.Duration, maxEntries int) *Checker {
 	if resolver == nil {
 		resolver = net.DefaultResolver
 	}
@@ -96,12 +110,17 @@ func NewChecker(resolver HostResolver, ttl time.Duration, timeout time.Duration)
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
+	if maxEntries <= 0 {
+		maxEntries = defaultMaxEntries
+	}
 
 	c := &Checker{
-		resolver: resolver,
-		ttl:      ttl,
-		sem:      make(chan struct{}, maxConcurrent),
-		cache:    make(map[string]Result),
+		resolver:   resolver,
+		ttl:        ttl,
+		maxEntries: maxEntries,
+		sem:        make(chan struct{}, maxConcurrent),
+		lru:        list.New(),
+		cache:      make(map[string]*list.Element),
 	}
 
 	baseDialer := &net.Dialer{Timeout: timeout}
@@ -167,23 +186,57 @@ func (c *Checker) resolveAndValidate(ctx context.Context, hostPort string) (stri
 
 // Get returns a cached result for rawURL if available.
 func (c *Checker) Get(rawURL string) (Result, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	res, ok := c.cache[rawURL]
-	return res, ok
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	elem, ok := c.cache[rawURL]
+	if !ok {
+		return Result{}, false
+	}
+	c.lru.MoveToFront(elem)
+	return elem.Value.(*cacheEntry).res, true
 }
 
 // Snapshot returns cached results for the requested URLs.
 func (c *Checker) Snapshot(urls []string) map[string]Result {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	out := make(map[string]Result, len(urls))
 	for _, u := range urls {
-		if res, ok := c.cache[u]; ok {
-			out[u] = res
+		if elem, ok := c.cache[u]; ok {
+			c.lru.MoveToFront(elem)
+			out[u] = elem.Value.(*cacheEntry).res
 		}
 	}
 	return out
+}
+
+// Delete removes rawURL from the cache if present.
+func (c *Checker) Delete(rawURL string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if elem, ok := c.cache[rawURL]; ok {
+		c.lru.Remove(elem)
+		delete(c.cache, rawURL)
+	}
+}
+
+// Prune drops every cached entry whose URL is not present in keep.
+func (c *Checker) Prune(keep map[string]struct{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, elem := range c.cache {
+		if _, ok := keep[k]; !ok {
+			c.lru.Remove(elem)
+			delete(c.cache, k)
+		}
+	}
+}
+
+// Len reports the current number of cached entries.
+func (c *Checker) Len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.cache)
 }
 
 // Check probes rawURL if its cached value is missing or expired.
@@ -276,8 +329,22 @@ func (c *Checker) doProbe(ctx context.Context, method, target string) (*http.Res
 
 func (c *Checker) store(rawURL string, res Result) {
 	c.mu.Lock()
-	c.cache[rawURL] = res
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	if elem, ok := c.cache[rawURL]; ok {
+		elem.Value.(*cacheEntry).res = res
+		c.lru.MoveToFront(elem)
+		return
+	}
+	for len(c.cache) >= c.maxEntries {
+		back := c.lru.Back()
+		if back == nil {
+			break
+		}
+		entry := back.Value.(*cacheEntry)
+		c.lru.Remove(back)
+		delete(c.cache, entry.key)
+	}
+	c.cache[rawURL] = c.lru.PushFront(&cacheEntry{key: rawURL, res: res})
 }
 
 func drainAndClose(body io.ReadCloser) {

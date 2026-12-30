@@ -207,6 +207,7 @@ func runHealthLoop(ctx context.Context, st *store.Store, checker *health.Checker
 		if err != nil {
 			return
 		}
+		active := make(map[string]struct{})
 		for _, ns := range namespaces {
 			if !ns.ShowHealthDots {
 				continue
@@ -219,9 +220,11 @@ func runHealthLoop(ctx context.Context, st *store.Store, checker *health.Checker
 				if ctx.Err() != nil {
 					return
 				}
+				active[l.TargetURL] = struct{}{}
 				checker.Check(ctx, l.TargetURL)
 			}
 		}
+		checker.Prune(active)
 	}
 
 	ticker := time.NewTicker(interval)
