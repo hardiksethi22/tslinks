@@ -46,6 +46,11 @@
     </header>
 
     <main class="main">
+      <div class="dashboard-intro">
+        <h1>Short links</h1>
+        <p>Find and manage your short links.</p>
+      </div>
+
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"/>
@@ -55,7 +60,7 @@
           id="search-input"
           class="search-input"
           type="search"
-          placeholder="Filter links by slug, URL, title, or tag..."
+          placeholder="Search links"
           autocomplete="off"
           spellcheck="false"
           aria-label="Filter short links"
@@ -65,12 +70,16 @@
 
       <div class="toolbar-meta">
         <div id="tag-chips" class="tag-chips" role="group" aria-label="Filter by tag"></div>
-        <div class="result-meta">
+        <div class="result-meta" role="status" aria-live="polite">
           <span id="result-count" class="mono-num">{{.LinkCount}}</span>
           <span id="result-label">links</span>
         </div>
       </div>
 
+      <div id="refresh-error" class="notice notice-error" role="alert" hidden>
+        <span>The link list may be out of date. Check your connection and retry.</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-refresh">Retry refresh</button>
+      </div>
       <section id="links-container" class="links-panel" aria-label="Short links"></section>
     </main>
 
@@ -97,9 +106,9 @@
           <label for="link-short">Short path</label>
           <div class="input-prefix-wrap">
             <span class="input-prefix" id="link-prefix">{{.Namespace.Slug}}/</span>
-            <input id="link-short" name="short_path" type="text" required placeholder="grafana" autocomplete="off" spellcheck="false">
+            <input id="link-short" name="short_path" type="text" required placeholder="grafana" autocomplete="off" spellcheck="false" aria-describedby="link-short-hint">
           </div>
-          <span class="field-hint">Lowercase letters, numbers, hyphens, or slashes (e.g. docs/api).</span>
+          <span id="link-short-hint" class="field-hint">Lowercase letters, numbers, hyphens, or slashes (e.g. docs/api).</span>
         </div>
 
         <div class="field">
@@ -128,7 +137,7 @@
           <span>Allow path append <span class="opt">(/slug/rest)</span></span>
         </label>
 
-        <div id="link-error" class="notice notice-error" hidden></div>
+        <div id="link-error" class="notice notice-error" role="alert" hidden></div>
       </div>
 
       <div class="dialog-foot">
@@ -175,7 +184,7 @@
             <label for="import-text">Payload</label>
             <textarea id="import-text" rows="6" class="mono-area" placeholder='{"Short":"gh","Long":"https://github.com","Owner":"you@example.com"}'></textarea>
           </div>
-          <div id="import-result" class="notice" hidden></div>
+          <div id="import-result" class="notice" role="status" aria-live="polite" hidden></div>
         </div>
         {{end}}
       </div>

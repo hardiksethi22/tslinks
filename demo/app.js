@@ -15,6 +15,8 @@
   const resultCountEl = document.getElementById("result-count");
   const resultLabelEl = document.getElementById("result-label");
   const toastEl = document.getElementById("toast");
+  const refreshErrorEl = document.getElementById("refresh-error");
+  const retryRefreshBtn = document.getElementById("btn-retry-refresh");
 
   const linkDialog = document.getElementById("link-dialog");
   const linkForm = document.getElementById("link-form");
@@ -90,6 +92,7 @@
       btn.type = "button";
       btn.className = "tag-chip" + (state.activeTag === value ? " active" : "");
       btn.textContent = label;
+      btn.setAttribute("aria-pressed", String(state.activeTag === value));
       btn.addEventListener("click", () => {
         state.activeTag = state.activeTag === value ? "" : value;
         renderTags();
@@ -141,7 +144,7 @@
           : "This namespace does not have any links yet.";
       } else {
         h2.textContent = "No matching links";
-        p.textContent = "Try a different filter or press Escape to clear search.";
+        p.textContent = "Try a different search or tag filter.";
       }
       empty.appendChild(h2);
       empty.appendChild(p);
@@ -298,16 +301,25 @@
   }
 
   async function refreshLinks() {
-    const resp = await fetch("/.api/links", { headers: { "Accept": "application/json" } });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    state.links = Array.isArray(data.links) ? data.links : [];
-    state.health = data.health || state.health;
-    renderTags();
-    renderLinks();
+    try {
+      const resp = await fetch("/.api/links", { headers: { "Accept": "application/json" } });
+      if (!resp.ok) throw new Error("Refresh failed");
+      const data = await resp.json();
+      if (!Array.isArray(data.links)) throw new Error("Invalid link list");
+      state.links = data.links;
+      state.health = data.health || state.health;
+      renderTags();
+      renderLinks();
+      refreshErrorEl.hidden = true;
+      return true;
+    } catch {
+      refreshErrorEl.hidden = false;
+      return false;
+    }
   }
 
   // Event bindings
+  if (retryRefreshBtn) retryRefreshBtn.addEventListener("click", refreshLinks);
   if (searchInput) {
     searchInput.addEventListener("input", () => {
       state.query = searchInput.value;
@@ -404,11 +416,18 @@
       const url = id ? `/.api/links/${id}` : "/.api/links";
       const method = id ? "PUT" : "POST";
 
-      const resp = await fetch(url, {
-        method,
-        headers: apiHeaders(),
-        body: JSON.stringify(payload),
-      });
+      let resp;
+      try {
+        resp = await fetch(url, {
+          method,
+          headers: apiHeaders(),
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        refreshErrorEl.hidden = false;
+        showFormError(linkErrorEl, "Could not reach the server. The save may have completed; close this dialog and refresh the list before you try again.");
+        return;
+      }
       const body = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         showFormError(linkErrorEl, body.error || "Could not save link.");
@@ -424,10 +443,18 @@
     deleteLinkBtn.addEventListener("click", async () => {
       const id = linkIdInput.value.trim();
       if (!id) return;
-      const resp = await fetch(`/.api/links/${id}`, {
-        method: "DELETE",
-        headers: { "X-TSLinks-Request": "1" },
-      });
+      showFormError(linkErrorEl, "");
+      let resp;
+      try {
+        resp = await fetch(`/.api/links/${id}`, {
+          method: "DELETE",
+          headers: { "X-TSLinks-Request": "1" },
+        });
+      } catch {
+        refreshErrorEl.hidden = false;
+        showFormError(linkErrorEl, "Could not reach the server. The deletion may have completed; close this dialog and refresh the list before you try again.");
+        return;
+      }
       if (!resp.ok) {
         const body = await resp.json().catch(() => ({}));
         showFormError(linkErrorEl, body.error || "Could not delete link.");
@@ -479,7 +506,14 @@
           importResultEl.className = "notice notice-ok";
           importResultEl.textContent = parts.join(", ") + ".";
         }
-        await refreshLinks();
+        if (!await refreshLinks()) {
+          importResultEl.className = "notice notice-warning";
+          importResultEl.textContent += " The list could not be refreshed. Close this dialog and retry refresh.";
+        }
+      } catch {
+        refreshErrorEl.hidden = false;
+        importResultEl.className = "notice notice-error";
+        importResultEl.textContent = "Could not reach the server. The import may have completed; close this dialog and refresh the list before you try again.";
       } finally {
         runImportBtn.disabled = false;
       }

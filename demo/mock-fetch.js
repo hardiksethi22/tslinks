@@ -199,6 +199,18 @@
   const nsNow = currentNS();
   if (document.body.dataset.demoPage === "dashboard") {
     document.title = `${nsNow.slug} — tslinks demo`;
+    const switcher = document.querySelector(".ns-switcher");
+    if (switcher) {
+      switcher.replaceChildren(...demo.namespaces.map((ns) => {
+        const link = document.createElement("a");
+        link.className = "ns-switch-link" + (ns.slug === nsNow.slug ? " active" : "");
+        link.href = `./index.html?ns=${encodeURIComponent(ns.slug)}`;
+        link.title = ns.display_name;
+        link.textContent = ns.slug;
+        if (ns.slug === nsNow.slug) link.setAttribute("aria-current", "page");
+        return link;
+      }));
+    }
     const prefixEl = document.getElementById("link-prefix");
     if (prefixEl) prefixEl.textContent = `${nsNow.slug}/`;
     const exportTitle = document.querySelector("#io-dialog h3");
@@ -392,7 +404,7 @@
         return jsonResp(200, { deleted: true });
       }
     }
-    if (path === "/.api/audit" && method === "GET") {
+    if (rest === "audit" && method === "GET") {
       return jsonResp(200, { entries: [] });
     }
     return jsonResp(404, { error: "unknown demo endpoint" });

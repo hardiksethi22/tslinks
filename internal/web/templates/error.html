@@ -21,9 +21,9 @@
       </div>
     </header>
     <main class="main">
-      <section class="card">
+      <section class="card" aria-labelledby="error-title">
         <p class="status-code mono-num">{{.Status}}</p>
-        <h1 class="card-title">{{.Title}}</h1>
+        <h1 class="card-title" id="error-title">{{.Title}}</h1>
         <p class="card-sub">{{.Message}}</p>
         <div class="card-actions">
           <a class="btn btn-primary" href="/">Back to {{.Namespace}}</a>

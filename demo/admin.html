@@ -42,6 +42,11 @@
     </header>
 
     <main class="main">
+      <header aria-labelledby="admin-heading">
+        <h1 id="admin-heading" class="card-title">Namespace administration</h1>
+        <p class="card-sub">Manage access, ownership, and activity across your namespaces.</p>
+      </header>
+
       <div id="oauth-note" class="notice notice-info" hidden>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10"/>
@@ -50,10 +55,22 @@
         <div>Configure <code>TS_CLIENT_SECRET</code> and <code>TS_ADVERTISE_TAGS</code> to auto-register new namespaces via Tailscale OAuth. Without OAuth, new nodes will wait in <code>needs_login</code> with an interactive auth link.</div>
       </div>
 
-      <section id="namespaces-list" class="ns-list" aria-label="Configured namespaces"></section>
+      <section aria-labelledby="namespaces-heading">
+        <h2 id="namespaces-heading" class="card-title">Namespaces</h2>
+        <div id="refresh-error" class="notice notice-error" role="alert" hidden>
+          <span>The namespace list may be out of date. Refresh it before retrying an interrupted change.</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-refresh">Retry refresh</button>
+        </div>
+        <div id="namespaces-list" class="ns-list" aria-label="Configured namespaces"></div>
+      </section>
 
-      <section class="ns-list" aria-labelledby="audit-log-heading" style="margin-top:1.5rem">
-        <h2 id="audit-log-heading" class="ns-card-name" style="margin:0 0 0.5rem">Audit log</h2>
+      <section aria-labelledby="audit-log-heading">
+        <h2 id="audit-log-heading" class="card-title">Audit log</h2>
+        <p class="card-sub">Recent administrative and namespace activity.</p>
+        <div id="audit-log-error" class="notice notice-error" role="alert" aria-live="assertive" hidden>
+          <span id="audit-log-error-message"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-retry-audit">Retry</button>
+        </div>
         <div id="audit-log-list" class="ns-list"></div>
       </section>
     </main>
@@ -80,8 +97,8 @@
         <div class="field-row">
           <div class="field">
             <label for="ns-slug">Slug (MagicDNS hostname)</label>
-            <input id="ns-slug" type="text" required placeholder="team-ops" autocomplete="off" spellcheck="false">
-            <span class="field-hint">Lowercase RFC-1123 label (a-z, 0-9, hyphens). Admins can rename to change the MagicDNS hostname while preserving links.</span>
+            <input id="ns-slug" type="text" required placeholder="team-ops" autocomplete="off" spellcheck="false" aria-describedby="ns-slug-hint">
+            <span id="ns-slug-hint" class="field-hint">Lowercase RFC-1123 label (a-z, 0-9, hyphens). Admins can rename to change the MagicDNS hostname while preserving links.</span>
           </div>
           <div class="field">
             <label for="ns-display-name">Display name</label>
@@ -128,7 +145,7 @@
           <span>Enable opt-in health dots (cached SSRF-safe HTTP probes)</span>
         </label>
 
-        <div id="ns-error" class="notice notice-error" hidden></div>
+        <div id="ns-error" class="notice notice-error" role="alert" aria-live="assertive" hidden></div>
       </div>
 
       <div class="dialog-foot">

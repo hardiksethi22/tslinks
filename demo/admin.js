@@ -8,6 +8,9 @@
 
   const listEl = document.getElementById("namespaces-list");
   const auditListEl = document.getElementById("audit-log-list");
+  const refreshErrorEl = document.getElementById("refresh-error");
+  const auditErrorEl = document.getElementById("audit-log-error");
+  const auditErrorMessageEl = document.getElementById("audit-log-error-message");
   const oauthNoteEl = document.getElementById("oauth-note");
   const nsDialog = document.getElementById("ns-dialog");
   const nsForm = document.getElementById("ns-form");
@@ -197,62 +200,75 @@
 
   async function refreshAudit() {
     if (!auditListEl) return;
-    const resp = await fetch("/.api/audit?limit=50", { headers: { "Accept": "application/json" } });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    const entries = Array.isArray(data.entries) ? data.entries : [];
-    auditListEl.textContent = "";
-    if (entries.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "field-hint";
-      empty.textContent = "No audit events recorded yet.";
-      auditListEl.appendChild(empty);
-      return;
-    }
-    for (const e of entries) {
-      const card = document.createElement("article");
-      card.className = "ns-card";
-      const meta = document.createElement("div");
-      meta.className = "ns-meta-grid";
-      const add = (k, v) => {
-        const s = document.createElement("span");
-        const strong = document.createElement("strong");
-        strong.textContent = k + ": ";
-        s.appendChild(strong);
-        s.appendChild(document.createTextNode(v));
-        meta.appendChild(s);
-      };
-      add("Action", e.action);
-      add("Actor", e.actor);
-      add("Namespace", e.namespace_slug);
-      add("Resource", `${e.resource_type} #${e.resource_id}`);
-      add("When", e.created_at);
-      card.appendChild(meta);
-      if (e.before_json || e.after_json) {
-        const details = document.createElement("details");
-        const summary = document.createElement("summary");
-        summary.textContent = "Before / After JSON";
-        details.appendChild(summary);
-        const pre = document.createElement("pre");
-        pre.style.overflowX = "auto";
-        pre.style.fontSize = "0.75rem";
-        pre.textContent = JSON.stringify({
-          before: e.before_json ? JSON.parse(e.before_json) : null,
-          after: e.after_json ? JSON.parse(e.after_json) : null,
-        }, null, 2);
-        details.appendChild(pre);
-        card.appendChild(details);
+    try {
+      const resp = await fetch("/.api/audit?limit=50", { headers: { "Accept": "application/json" } });
+      if (!resp.ok) throw new Error("Audit request failed");
+      const data = await resp.json();
+      if (!Array.isArray(data.entries)) throw new Error("Invalid audit entries");
+      const entries = data.entries;
+      auditListEl.textContent = "";
+      if (entries.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "field-hint";
+        empty.textContent = "No audit events recorded yet.";
+        auditListEl.appendChild(empty);
+      } else {
+        for (const e of entries) {
+          const card = document.createElement("article");
+          card.className = "ns-card";
+          const meta = document.createElement("div");
+          meta.className = "ns-meta-grid";
+          const add = (k, v) => {
+            const s = document.createElement("span");
+            const strong = document.createElement("strong");
+            strong.textContent = k + ": ";
+            s.appendChild(strong);
+            s.appendChild(document.createTextNode(v));
+            meta.appendChild(s);
+          };
+          add("Action", e.action);
+          add("Actor", e.actor);
+          add("Namespace", e.namespace_slug);
+          add("Resource", `${e.resource_type} #${e.resource_id}`);
+          add("When", e.created_at);
+          card.appendChild(meta);
+          if (e.before_json || e.after_json) {
+            const details = document.createElement("details");
+            const summary = document.createElement("summary");
+            summary.textContent = "Before / After JSON";
+            details.appendChild(summary);
+            const pre = document.createElement("pre");
+            pre.style.overflowX = "auto";
+            pre.style.fontSize = "0.75rem";
+            pre.textContent = JSON.stringify({
+              before: e.before_json ? JSON.parse(e.before_json) : null,
+              after: e.after_json ? JSON.parse(e.after_json) : null,
+            }, null, 2);
+            details.appendChild(pre);
+            card.appendChild(details);
+          }
+          auditListEl.appendChild(card);
+        }
       }
-      auditListEl.appendChild(card);
+      if (auditErrorEl) auditErrorEl.hidden = true;
+    } catch {
+      if (auditErrorMessageEl) auditErrorMessageEl.textContent = "Could not refresh the audit log. Check your connection and try again.";
+      if (auditErrorEl) auditErrorEl.hidden = false;
     }
   }
 
   async function refresh() {
-    const resp = await fetch("/.api/namespaces", { headers: { "Accept": "application/json" } });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    state.namespaces = Array.isArray(data.namespaces) ? data.namespaces : [];
-    render();
+    try {
+      const resp = await fetch("/.api/namespaces", { headers: { "Accept": "application/json" } });
+      if (!resp.ok) throw new Error("Namespace request failed");
+      const data = await resp.json();
+      if (!Array.isArray(data.namespaces)) throw new Error("Invalid namespace list");
+      state.namespaces = data.namespaces;
+      render();
+      if (refreshErrorEl) refreshErrorEl.hidden = true;
+    } catch {
+      if (refreshErrorEl) refreshErrorEl.hidden = false;
+    }
     await refreshAudit();
   }
 
@@ -260,6 +276,11 @@
   if (newBtn) {
     newBtn.addEventListener("click", () => openDialog(null));
   }
+
+  const retryRefreshBtn = document.getElementById("btn-retry-refresh");
+  if (retryRefreshBtn) retryRefreshBtn.addEventListener("click", refresh);
+  const retryAuditBtn = document.getElementById("btn-retry-audit");
+  if (retryAuditBtn) retryAuditBtn.addEventListener("click", () => { void refreshAudit(); });
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -292,11 +313,18 @@
       const url = editingSlug ? `/.api/namespaces/${editingSlug}` : "/.api/namespaces";
       const method = editingSlug ? "PUT" : "POST";
 
-      const resp = await fetch(url, {
-        method,
-        headers: { "X-TSLinks-Request": "1", "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      let resp;
+      try {
+        resp = await fetch(url, {
+          method,
+          headers: { "X-TSLinks-Request": "1", "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        if (refreshErrorEl) refreshErrorEl.hidden = false;
+        showError("Could not reach the server. The save may have completed; close this dialog and refresh the namespace list before retrying.");
+        return;
+      }
       const body = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         showError(body.error || "Could not save namespace.");
@@ -321,10 +349,17 @@
     deleteNsBtn.addEventListener("click", async () => {
       const editingSlug = nsEditingSlug.value.trim();
       if (!editingSlug) return;
-      const resp = await fetch(`/.api/namespaces/${editingSlug}`, {
-        method: "DELETE",
-        headers: { "X-TSLinks-Request": "1" },
-      });
+      let resp;
+      try {
+        resp = await fetch(`/.api/namespaces/${editingSlug}`, {
+          method: "DELETE",
+          headers: { "X-TSLinks-Request": "1" },
+        });
+      } catch {
+        if (refreshErrorEl) refreshErrorEl.hidden = false;
+        showError("Could not reach the server. The removal may have completed; close this dialog and refresh the namespace list before retrying.");
+        return;
+      }
       if (!resp.ok) {
         const body = await resp.json().catch(() => ({}));
         showError(body.error || "Could not remove namespace.");

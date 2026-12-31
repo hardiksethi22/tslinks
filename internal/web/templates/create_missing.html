@@ -24,8 +24,8 @@
 
     <main class="main">
       <section class="card">
-        <h1 class="card-title">Create <code class="inline-slug">http://{{.BaseURL}}/{{.ShortPath}}</code>?</h1>
-        <p class="card-sub">No short link exists at this path yet. Add a destination URL to claim it.</p>
+        <h1 class="card-title">Create a short link</h1>
+        <p class="card-sub">No link exists at <code class="inline-slug">http://{{.BaseURL}}/{{.ShortPath}}</code> yet. Add a destination to create it.</p>
 
         <form id="create-missing-form" class="dialog-body form-plain" novalidate>
           <input type="hidden" id="cm-short" value="{{.ShortPath}}">
@@ -45,7 +45,7 @@
             <span>Allow path append <span class="opt">(/{{.ShortPath}}/rest)</span></span>
           </label>
 
-          <div id="cm-error" class="notice notice-error" hidden></div>
+          <div id="cm-error" class="notice notice-error" role="alert" hidden></div>
 
           <div class="card-actions">
             <a class="btn btn-secondary" href="/">Back to dashboard</a>

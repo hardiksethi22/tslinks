@@ -32,6 +32,14 @@ jobs:
       - name: Check demo matches real templates and assets
         run: go run ./scripts/build-demo --check
 
+      - name: Run frontend JS tests
+        run: |
+          node --test \
+            internal/web/admin_behavior_test.cjs \
+            internal/web/create.test.js \
+            internal/web/dashboard_network_test.cjs \
+            scripts/build-demo/demo_namespace_test.cjs
+
       - name: Test with race detector
         run: go test -race -count=1 ./...
 
